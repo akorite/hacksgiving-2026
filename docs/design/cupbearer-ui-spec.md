@@ -1,5 +1,7 @@
 # Cupbearer — Frontend & Telegram Surface Specification
 
+> **Superseded by the zero-HTML headless pivot.** This document is retained only as historical design context. Cupbearer no longer serves the X-Ray Light-Table, browser deep links, HTML, CSS, JavaScript, or browser cookies. The current native surfaces are Telegram wipe GIFs/documents, Box vault receipts, `cupbearer taste`, `cupbearer flight`, and `cupbearer-mcp` as described in `README.md`.
+
 Canonical visual, chat-interaction, and motion contract for Cupbearer's **Telegram personal-agent bot** (`src/cupbearer/butler/telegram_bot.py`) and its companion **X-Ray Light-Table deep-link page** (`src/cupbearer/butler/static/index.html`).
 
 ## Two-Surface Personal-Agent Model

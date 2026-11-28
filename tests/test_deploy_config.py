@@ -20,3 +20,16 @@ def test_probe_covers_connector_paths_without_printing_secrets(monkeypatch):
     assert "airlock_self_proxy" in result and "pinecone" in result
     assert "telegram-secret" not in text and "fly-secret" not in text
     assert result["pinecone"]["requires_precreated_index"] is True
+
+
+def test_smoke_fails_when_live_checks_fail(monkeypatch, capsys):
+    called = []
+
+    async def checks(*, detonate):
+        called.append(detonate)
+        return {"ok": False, "checks": {"airlock_pdf_and_rollback": {"ok": False}}}
+
+    monkeypatch.setattr(setup, "check_deployment", checks)
+    assert setup.main(["--smoke"]) != 0
+    assert called == [True]
+    assert "airlock_pdf_and_rollback" in capsys.readouterr().out

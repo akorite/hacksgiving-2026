@@ -2,27 +2,153 @@
 
 # Cupbearer — Hacksgiving 2026
 
-Cupbearer is a two-Sprite zero-secret security butler. A persistent Butler Sprite receives Telegram and Box artifacts, while an ephemeral Airlock Sprite detonates them behind an explicit wildcard-deny network policy and rolls back to a clean checkpoint after every run.
+**Your personal AI poison-taster on Fly.io Sprites.** Cupbearer detonates suspicious PDFs, scripts, repositories, AI-agent skills, and links inside a connector-free Airlock Sprite, surrounds them with canary secrets, restores the Sprite to a clean NVMe checkpoint, and returns only native machine artifacts: Telegram media, Box vault receipts, CLI output, and scrubbed MCP verdicts.
 
-## Local verification
+Cupbearer is intentionally **zero-HTML**. The Butler serves no browser interface, browser cookies, CSS, or JavaScript. Its HTTP surface is limited to health, bearer-authenticated machine APIs, and the secret-validated Telegram webhook.
 
-```bash
-uv run --extra dev pytest
-uv run python deploy/setup_sprites.py --probe --dry-run
+## Headless surfaces
+
+1. **Telegram** — forward a file, repository archive, skill, or public URL. Cupbearer replies with a looping before/after X-Ray wipe GIF, concise Sacrificial Familiar telemetry (`Incarnation #`, verdict, key trigger, NVMe restore timing), and a raster-only `cupbearer-{id}-sanitized.pdf` when the specimen is verified. Inline Approve/Discard remains available for held artifacts.
+2. **Box vault** — files dropped into `Quarantine-Inbox` are inspected autonomously. Originals remain in `Quarantine-Hold`; cleared artifacts upload `sanitized.pdf` plus a sibling `cupbearer-{id}-receipt.json` into `Verified-Vault`.
+3. **MCP + CLI** — AI clients use `cupbearer-mcp`; humans and judges use `cupbearer taste` and `cupbearer flight`. MCP responses expose only curated deterministic verdict data and never raw hidden injection text, analyzer stdout, or owner-mutation tools.
+
+```mermaid
+flowchart TB
+  Owner["Owner / Judge"] -->|"Files, URLs, /replay"| TG["Telegram"]
+  Owner -->|"Drop file"| BoxIn["Box: Quarantine-Inbox"]
+  Agent["AI client"] -->|"stdio JSON-RPC"| MCP["cupbearer-mcp"]
+  Human["Terminal"] -->|"taste / flight"| CLI["cupbearer CLI"]
+  TG --> Butler["Butler Sprite (Connectors Gateway only)"]
+  BoxIn --> Butler
+  MCP -->|"remote HTTPS preferred"| Butler
+  CLI -->|"remote HTTPS preferred"| Butler
+  MCP -->|"explicit unsafe opt-in only"| Local["Local detonator"]
+  CLI -->|"explicit unsafe opt-in only"| Local
+  Butler -->|"Stage, detonate, rollback"| Airlock["Airlock Sprite (0 Connectors, deny-all egress)"]
+  Airlock -->|"Forensic bundle + raster PDF"| Butler
+  Butler <-->|"trust-baseline + immune-memory"| Pinecone["Pinecone Connector"]
+  Butler <-->|"toolless semantic review"| LLM["Gemini / Ollama Connector"]
+  Butler -->|"sanitized.pdf + receipt.json"| BoxSafe["Box: Verified-Vault"]
+  Butler -->|"wipe GIF + sanitized document"| TG
 ```
 
-The probe validates payload shapes and required configuration without printing secrets. Live smoke verification is `uv run python deploy/setup_sprites.py --smoke` after Fly.io connectors and Sprites are provisioned.
+## Quickstart
 
-## Architecture
+Run the self-contained judge flight in one command. It uses ephemeral state outside the caller's directory and finishes in a few seconds:
 
-- `cupbearer`: persistent FastAPI/Telegram/Box service and Forensic Light Table.
-- `cupbearer-airlock`: connector-free detonation Sprite with PyMuPDF, script execution, Playwright-capable link capture, planted canaries, sanitized PDF output, deny-all egress, and checkpoint rollback.
-- Sprites Connectors Gateway carries Telegram, Box, Pinecone, LLM, and path-pinned Airlock control calls. Raw third-party credentials must never be present on either Sprite.
-- Pinecone's integrated-embedding index must be pre-created in the Pinecone console because connector-side index creation is not currently supported.
+```bash
+uv run --locked cupbearer flight
+```
+
+Expected stage markers include `EGRESS SEALED`, `CANARY TRIPPED`, `NVME RESTORED`, `IMMUNE MEMORY UPDATED`, and `PRIOR STRAIN IMMUNITY=True`.
+
+Run the test suite:
+
+```bash
+uv run --locked --extra dev pytest
+```
+
+## `cupbearer taste`
+
+`taste` is a data diode: bytes are written to `-o` only for `VERIFIED` artifacts.
+
+```bash
+# Remote Butler path (recommended for scripts, skills, repos, and links)
+export CUPBEARER_URL=https://butler.example
+export CUPBEARER_INSPECT_TOKEN=scoped-inspect-token
+cupbearer taste ./SKILL.md -o ./safe-SKILL.md
+
+# Explicit local dynamic execution opt-in
+cupbearer taste ./SKILL.md --allow-unsafe-local-exec
+
+# PDFs can rasterize locally without the unsafe dynamic-execution opt-in
+cupbearer taste ./invoice.pdf -o ./sanitized.pdf
+```
+
+Exit codes:
+
+- `0` — `VERIFIED`; output may be written
+- `2` — `MALICIOUS`; zero bytes are written to `-o`
+- `3` — `SUSPICIOUS`, `INCONCLUSIVE`, transport failure, or safe-local refusal; zero bytes are written to `-o`
+
+Remote URLs must use HTTPS except for loopback development URLs. Redirects are not followed. Authentication is read only from `CUPBEARER_INSPECT_TOKEN` or `CUPBEARER_TOKEN`.
+
+## `cupbearer-mcp`
+
+Start the stdio MCP server:
+
+```bash
+cupbearer-mcp --remote https://butler.example
+```
+
+Minimal MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "cupbearer": {
+      "command": "cupbearer-mcp",
+      "args": ["--remote", "https://butler.example"],
+      "env": {
+        "CUPBEARER_INSPECT_TOKEN": "scoped-inspect-token"
+      }
+    }
+  }
+}
+```
+
+For a local demo detonation, explicitly acknowledge the risk:
+
+```json
+{
+  "mcpServers": {
+    "cupbearer": {
+      "command": "cupbearer-mcp",
+      "args": ["--allow-unsafe-local-exec"]
+    }
+  }
+}
+```
+
+Exposed tools are deliberately read-only and primitive: `taste_file`, `taste_url`, `taste_skill`, `taste_repo`, and `get_inspection`. There is no MCP tool for approve, discard, sync, Airlock recovery, or any other owner mutation.
+
+## Architecture notes
+
+- **Two-Sprite double-blind Airlock:** Butler owns connectors and state; untrusted payloads execute only on the separate connector-free Airlock Sprite.
+- **NVMe checkpoint rollback:** every remote detonation restores the verified baseline checkpoint and records `checkpoint_restore_ms` plus a durable incarnation counter.
+- **Network egress control:** scripts, skills, repos, and PDFs run with wildcard-deny egress. Links allowlist only the SSRF-validated target host and reject cross-host redirects.
+- **Raster PDF sanitization:** verified PDFs are re-rendered as image-only pages. Detonation receipt metadata is embedded in PDF Info fields without adding extractable page text.
+- **Immutable provenance:** `receipt.json` records input/raster/sanitized SHA-256 digests, egress policy, checkpoint ID, restore milliseconds, incarnation, and integer evidence counts.
+- **Pinecone memory:** `trust-baseline` detects vendor bank-detail drift; `immune-memory` stores canary-nonce-stripped attack patterns and recognizes repeat strains.
+- **Toolless LLM review:** Gemini/Ollama semantic review is JSON-only and receives no tools or raw immune-memory chunks. `LLM_PROVIDER=off` preserves deterministic operation.
 - The artifact ceiling is 16 MiB because Sprites `fs/write` is capped at 16 MiB.
 
-## Deployment shape
+## Deployment on Fly.io Sprites
 
-`deploy/cupbearer-service.json` describes the public Butler service. `deploy/airlock-baseline.sh` prepares the clean Airlock image before the baseline checkpoint is captured. `deploy/setup_sprites.py --probe` is the early contract probe required before live gateway wiring.
+1. On the dedicated **Airlock Sprite**, run `bash deploy/airlock-baseline.sh` from a trusted checkout. Apply the wildcard-deny network policy, capture a baseline checkpoint, and record its ID (`AIRLOCK_BASELINE_CHECKPOINT_ID`). Butler runs `/home/sprite/.local/bin/cupbearer-airlock` by default (`AIRLOCK_EXECUTABLE` overrides it).
+2. Configure Connectors in Fly.io and grant them **only** to the Butler Sprite:
 
-The Light Table is served at `/` and `/i/{id}` with a strict CSP, external JavaScript only, and `textContent`-based rendering for untrusted evidence.
+   | Setting | Connector upstream |
+   | --- | --- |
+   | `AIRLOCK_CONNECTION_ID` | `https://api.sprites.dev/v1/sprites/cupbearer-airlock` (path-pinned Sprites token) |
+   | `TELEGRAM_CONNECTION_ID` | `https://api.telegram.org` with URL-path auth `/bot{token}` |
+   | `TELEGRAM_FILE_CONNECTION_ID` | `https://api.telegram.org` with URL-path auth `/file/bot{token}` |
+   | `BOX_CONNECTION_ID` | Official Box Connector (or Custom API `https://api.box.com` + `BOX_UPLOAD_CONNECTION_ID`) |
+   | `PINECONE_CONNECTION_ID` | Official Pinecone Connector (or Custom API pointing at your integrated index host) |
+   | `LLM_CONNECTION_ID` | Official Gemini or Ollama Connector (`LLM_PROVIDER=gemini|ollama|off`, `LLM_MODEL`) |
+
+3. Set `PUBLIC_BASE_URL`, `DESK_ACCESS_TOKEN`, `CUPBEARER_INSPECT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_OWNER_CHAT_ID`, `AIRLOCK_BASELINE_CHECKPOINT_ID`, `PINECONE_INDEX_HOST`, and three distinct Box folder IDs (`BOX_INBOX_FOLDER_ID`, `BOX_HOLD_FOLDER_ID`, `BOX_VERIFIED_FOLDER_ID`) on Butler. Install with `uv sync --locked` and register the single-worker command from `deploy/cupbearer-service.json`.
+4. Register the Telegram webhook for `PUBLIC_BASE_URL/api/webhooks/telegram` with `TELEGRAM_WEBHOOK_SECRET`. Owner commands include forwarding files/URLs, `/replay invoice`, `/replay skill`, `/replay benign`, `/sync`, inline Approve/Discard, and reply-to-message Q&A.
+5. Verify the live deployment from Butler:
+
+```bash
+uv run --locked python deploy/setup_sprites.py --probe --dry-run
+uv run --locked python deploy/setup_sprites.py --probe
+uv run --locked python deploy/setup_sprites.py --smoke
+```
+
+The smoke contract checks `/health` and expects unauthenticated `GET /api/inspections` to fail closed with `401`.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

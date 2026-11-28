@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-python -m pip install --upgrade pip
-python -m pip install 'cupbearer[airlock]'
-python -m playwright install --with-deps chromium
+repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+uv tool install --reinstall "${repo_dir}[airlock]"
+uv run --project "$repo_dir" --locked --extra airlock playwright install --with-deps chromium
 command -v git >/dev/null
 command -v strace >/dev/null || true
 python - <<'PY'
