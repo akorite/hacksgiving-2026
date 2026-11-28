@@ -186,6 +186,18 @@ class DetonationReceipt(BaseModel):
     hidden_text_hit_count: int = Field(ge=0)
 
 
+class AgentVerdictResponse(BaseModel):
+    inspection_id: str
+    verdict: VerdictType
+    safe_to_use: bool
+    incarnation: int | None = None
+    egress_policy: str | None = None
+    checkpoint_restore_ms: int | None = None
+    deterministic_reasons: list[str] = Field(default_factory=list)
+    counts: dict[str, int] = Field(default_factory=dict)
+    sanitized_pdf_path: str | None = None
+
+
 class Inspection(BaseModel):
     id: str = Field(default_factory=lambda: uuid4().hex[:12])
     artifact: Artifact
@@ -206,6 +218,30 @@ class Inspection(BaseModel):
     chat: list[ChatEntry] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+def agent_verdict_response(inspection: Inspection, sanitized_pdf_path: str | None = None) -> AgentVerdictResponse:
+    verdict = inspection.verdict
+    bundle = inspection.bundle
+    if not verdict:
+        raise ValueError("inspection verdict is unavailable")
+    safe = verdict.verdict == VerdictType.VERIFIED
+    return AgentVerdictResponse(
+        inspection_id=inspection.id,
+        verdict=verdict.verdict,
+        safe_to_use=safe,
+        incarnation=bundle.incarnation if bundle else None,
+        egress_policy=bundle.egress_policy if bundle else None,
+        checkpoint_restore_ms=bundle.checkpoint_restore_ms if bundle else None,
+        deterministic_reasons=list(verdict.deterministic_reasons or verdict.reasons),
+        counts={
+            "canaries": len(bundle.canary_hits) if bundle else 0,
+            "audit_events": sum(1 for event in bundle.events if event.type == "audit") if bundle else 0,
+            "hidden_text": len(bundle.hidden_text_hits) if bundle else 0,
+            "immune_memory": len(verdict.immune_memory_hits),
+        },
+        sanitized_pdf_path=(sanitized_pdf_path or inspection.sanitized_pdf_path) if safe else None,
+    )
 
 
 class ActivityEntry(BaseModel):

@@ -16,7 +16,7 @@ from .config import Settings, get_settings
 from .connectors.airlock_client import AirlockUnavailable, LocalAirlockClient, SpritesAirlockClient
 from .connectors.telegram_client import TelegramClient
 from .fixtures import load_fixtures, resolve_fixture
-from .models import ArtifactKind, ArtifactSource, Inspection
+from .models import ArtifactKind, ArtifactSource, Inspection, agent_verdict_response
 from .pipeline import InspectionPipeline
 from .runtime import build_runtime, unsafe_deployment_settings
 from .store import Store
@@ -173,7 +173,7 @@ def create_app(
         item = require_machine_inspection(request, inspection_id)
         if not item.verdict:
             raise HTTPException(409, "inspection verdict is unavailable")
-        return item.verdict.model_dump(mode="json")
+        return agent_verdict_response(item).model_dump(mode="json")
 
     @app.get("/api/inspections/{inspection_id}/xray")
     def xray(inspection_id: str, request: Request):

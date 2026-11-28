@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 from PIL import Image, ImageChops
 
 from ..models import Artifact, DiffRegion, ExecEvent, ExtractedFields, ForensicBundle, RenderedPage
