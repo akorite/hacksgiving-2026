@@ -13,7 +13,7 @@ from cupbearer.connectors.box_client import BoxClient
 from cupbearer.connectors.gateway import GatewayClient, validate_gateway_path
 from cupbearer.connectors.llm_client import LLMError, extract_json
 from cupbearer.connectors.telegram_client import TelegramClient
-from cupbearer.models import ArtifactKind
+from cupbearer.models import Artifact, ArtifactKind, ArtifactSource, Inspection
 from cupbearer.store import Store
 
 
@@ -188,3 +188,20 @@ def test_staged_name_preserves_repo_compound_suffixes():
     assert staged_name("evil.tar.gz") == "payload.tar.gz"
     assert staged_name("evil.tgz") == "payload.tgz"
     assert staged_name("evil.zip") == "payload.zip"
+
+
+def test_airlock_guard_does_not_block_inspection_writes(tmp_path):
+    store = Store(tmp_path / "butler.db")
+    inspection = Inspection(
+        artifact=Artifact(
+            kind=ArtifactKind.PDF,
+            source=ArtifactSource.REPLAY,
+            filename="x.pdf",
+            sha256="a" * 64,
+            size_bytes=1,
+        )
+    )
+    with store.airlock_guard():
+        store.save(inspection)
+        assert store.get(inspection.id) is not None
+    store.close()

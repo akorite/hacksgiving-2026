@@ -42,6 +42,13 @@ def test_pdf_analyzer_renders_extracts_injection_and_sanitizes(tmp_path):
         assert sanitized[0].get_text().strip() == ""
 
 
+def test_pdf_analyzer_treats_corrupted_pdf_as_evidence(tmp_path):
+    pdf = tmp_path / "corrupt.pdf"
+    pdf.write_bytes(b"not a pdf")
+    bundle = analyze_pdf(pdf, tmp_path / "out", art(pdf))
+    assert bundle.error.startswith("pdf-analysis-failed:")
+
+
 def test_image_diff_regions_detects_changed_pixels(tmp_path):
     first = make_pdf(tmp_path / "a.pdf", "Total Due: $100.00")
     second = make_pdf(tmp_path / "b.pdf", "Total Due: $900.00")

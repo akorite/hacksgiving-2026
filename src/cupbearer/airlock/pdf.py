@@ -202,7 +202,7 @@ def analyze_pdf(path: Path, outdir: Path, artifact: Artifact) -> ForensicBundle:
         ))
         bundle.sanitized_pdf_path = str(sanitize_pdf(path, outdir))
         (outdir / "bundle-text.txt").write_text(text, encoding="utf-8")
-    except (fitz.FileDataError, OSError, ValueError, RuntimeError) as exc:  # corrupted PDFs are evidence, not a crash of the Airlock
+    except (fitz.FileDataError, OSError, ValueError, RuntimeError) as exc:
         bundle.error = f"pdf-analysis-failed: {exc}"
         bundle.events.append(ExecEvent(type="file", name="pdf-error", detail={"error": str(exc)}))
     return bundle
