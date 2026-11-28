@@ -131,7 +131,7 @@ def taste(args: argparse.Namespace) -> int:
                     out.parent.mkdir(parents=True, exist_ok=True)
                     out.write_bytes(content)
             if not args.json:
-                print(f"VERIFIED — {filename} survived the familiar. Incarnation #{response.incarnation or 'unnumbered'}.")
+                print(f"VERIFIED - {filename} survived the familiar. Incarnation #{response.incarnation or 'unnumbered'}.")
             return 0
     except (OSError, ValueError, httpx.HTTPError, RuntimeError) as exc:
         print(f"Cupbearer could not complete detonation: {exc}", file=sys.stderr)
@@ -165,7 +165,7 @@ async def _flight(work: Path) -> list[str]:
     store = Store(work / "flight.db")
     pinecone = FlightPinecone()
     pipe = InspectionPipeline(store, LocalAirlockClient(timeout=4), pinecone=pinecone, artifacts_dir=work / "artifacts")
-    lines = ["EGRESS SEALED — deny-all policy active for local flight"]
+    lines = ["EGRESS SEALED - deny-all policy active for local flight"]
     try:
         clean = await pipe.inspect_bytes(build_clean_invoice_pdf(), "clean-acme-invoice.pdf", ArtifactKind.PDF, ArtifactSource.CLI)
         lines.append(f"STAGE 1 clean invoice: {clean.verdict.verdict.value}; receipt metadata stamped")
@@ -192,7 +192,7 @@ def flight(args: argparse.Namespace) -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="cupbearer-flight-") as tmp:
             lines = asyncio.run(_flight(Path(tmp)))
-        lines.append(f"FLIGHT COMPLETE — local dry-run in {time.monotonic() - started:.1f}s; caller CWD left clean")
+        lines.append(f"FLIGHT COMPLETE - local dry-run in {time.monotonic() - started:.1f}s; caller CWD left clean")
         print("\n".join(lines))
         return 0
     except (OSError, RuntimeError, ValueError) as exc:

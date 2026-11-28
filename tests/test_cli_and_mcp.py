@@ -98,6 +98,7 @@ def test_cli_flight_prints_required_telemetry_and_leaves_cwd_clean(tmp_path):
     for marker in ["EGRESS SEALED", "CANARY TRIPPED", "NVME RESTORED", "IMMUNE MEMORY UPDATED", "PRIOR STRAIN IMMUNITY=True"]:
         assert marker in proc.stdout
     assert not (tmp_path / "data").exists()
+    assert proc.stdout.isascii()
 
 
 def test_non_loopback_http_remote_is_rejected(tmp_path):
