@@ -5,13 +5,13 @@ from urllib.parse import quote
 
 import httpx
 
-_SAFE = re.compile(r"^[A-Za-z0-9._~/-]+$")
+_SAFE = re.compile(r"[A-Za-z0-9._~:/-]+")
 
 
 def validate_gateway_path(path: str) -> str:
     if not path or path.startswith("/") or "://" in path or ".." in path or "%2e" in path.lower() or "\\" in path:
         raise ValueError("unsafe gateway path")
-    if not _SAFE.match(path):
+    if not _SAFE.fullmatch(path):
         raise ValueError("gateway path contains unsafe characters")
     return path
 
@@ -24,7 +24,7 @@ class GatewayClient:
         self.provider = provider
         self.connection_id = connection_id
         headers = {"Authorization": f"Bearer {api_token}"} if api_token else {}
-        self.client = httpx.AsyncClient(transport=transport, headers=headers, timeout=30)
+        self.client = httpx.AsyncClient(transport=transport, headers=headers, timeout=30, trust_env=False)
 
     def url(self, path: str) -> str:
         validate_gateway_path(path)
@@ -36,5 +36,18 @@ class GatewayClient:
         response = await self.client.request(method, self.url(path), **kwargs)
         return response
 
+    def stream(self, method: str, path: str, **kwargs):
+        return self.client.stream(method, self.url(path), **kwargs)
+
     async def aclose(self) -> None:
         await self.client.aclose()
+
+
+async def read_limited(response: httpx.Response, limit: int) -> bytes:
+    response.raise_for_status()
+    content = bytearray()
+    async for chunk in response.aiter_bytes():
+        if len(content) + len(chunk) > limit:
+            raise ValueError("response exceeds the configured size limit")
+        content.extend(chunk)
+    return bytes(content)

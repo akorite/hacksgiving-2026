@@ -1,66 +1,125 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 import socket
 from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
 
-from ..models import Artifact, ExecEvent, ForensicBundle, NetworkActivity
+from ..models import Artifact, ExecEvent, ForensicBundle, NetworkActivity, RenderedPage
+from .pdf import prompt_injection_hits
+
+HIDDEN_HTML_RE = re.compile(
+    r"<(?P<tag>[a-z0-9]+)[^>]*style=[\"'][^\"']*"
+    r"(?:display\s*:\s*none|opacity\s*:\s*0(?:\.0+)?\b|font-size\s*:\s*0(?:px|pt|em)?\b|visibility\s*:\s*hidden)"
+    r"[^\"']*[\"'][^>]*>(?P<body>[^<]{3,240})</(?P=tag)>",
+    re.IGNORECASE | re.DOTALL,
+)
+HTML_COMMENT_RE = re.compile(r"<!--(.*?)-->", re.DOTALL)
 
 
-def is_public_http_url(url: str, allowed_hosts: set[str] | None = None) -> bool:
-    parsed = urlparse(url)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        return False
-    host = parsed.hostname.lower()
-    if allowed_hosts and host in allowed_hosts:
-        return True
-    if host in {"localhost", "api.sprites.dev"} or host.endswith(".internal"):
-        return False
+def is_public_http_url(url: str) -> bool:
     try:
+        parsed = httpx.URL(url)
+        host = parsed.raw_host.decode("ascii").lower()
+        default_port = {"http": 80, "https": 443}.get(parsed.scheme)
+        if (not default_port or not host or "*" in host or "%" in host or parsed.userinfo
+                or parsed.port not in {None, default_port} or host != host.rstrip(".")):
+            return False
+        if host in {"localhost", "api.sprites.dev"} or host.endswith(".internal"):
+            return False
         infos = socket.getaddrinfo(host, None)
         for info in infos:
             ip = ipaddress.ip_address(info[4][0])
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved:
+            if not ip.is_global or ip.is_multicast:
                 return False
-    except (OSError, ValueError):
+        return bool(infos)
+    except (httpx.InvalidURL, OSError, ValueError):
         return False
-    return True
 
 
-def analyze_link(url: str, outdir: Path, artifact: Artifact, timeout: int = 25, max_redirects: int = 5) -> ForensicBundle:
-    """Capture link metadata without executing browser scripts in local fallback mode.
+def extract_hidden_html(body: str) -> list[str]:
+    hidden: list[str] = []
+    for match in HIDDEN_HTML_RE.finditer(body):
+        snippet = " ".join(match.group("body").split())[:140]
+        if snippet:
+            hidden.append(snippet)
+    for match in HTML_COMMENT_RE.finditer(body):
+        snippet = " ".join(match.group(1).split())[:140]
+        if snippet and prompt_injection_hits(snippet):
+            hidden.append(f"HTML comment: {snippet}")
+    return hidden
 
-    The production Airlock image can use the same bundle shape with Playwright; the local
-    implementation intentionally performs only bounded HTTP capture so tests never depend on a browser.
-    """
-    bundle = ForensicBundle(artifact=artifact)
+
+def _capture_playwright_screenshot(url: str, outdir: Path, timeout_s: int) -> RenderedPage | None:
+    """Capture a headless Chromium screenshot when Playwright is installed in Airlock."""
+    try:
+        from playwright.sync_api import Error as PlaywrightError
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return None
+    target = outdir / "page-1.png"
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"])
+            try:
+                page = browser.new_page(viewport={"width": 1024, "height": 720})
+                page.goto(url, wait_until="domcontentloaded", timeout=min(timeout_s, 15) * 1000)
+                page.screenshot(path=str(target), full_page=False)
+            finally:
+                browser.close()
+        return RenderedPage(page=1, png_path=str(target), width=1024, height=720)
+    except (PlaywrightError, OSError, RuntimeError):
+        return None
+
+
+def analyze_link(
+    url: str, outdir: Path, artifact: Artifact, timeout: int = 25, max_redirects: int = 5,
+    *, link_host: str | None = None,
+) -> ForensicBundle:
+    """Capture link metadata, hidden DOM text, and an optional Playwright screenshot."""
+    bundle = ForensicBundle(artifact=artifact, egress_policy="allowlist-then-deny")
     outdir.mkdir(parents=True, exist_ok=True)
     chain: list[str] = []
     current = url
     try:
-        with httpx.Client(follow_redirects=False, timeout=timeout) as client:
+        with httpx.Client(follow_redirects=False, timeout=timeout, trust_env=False) as client:
             for _ in range(max_redirects + 1):
+                if link_host and httpx.URL(current).raw_host.decode("ascii").lower() != link_host:
+                    bundle.error = "redirect-outside-airlock-allowlist"
+                    break
                 if not is_public_http_url(current):
                     bundle.error = "ssrf-or-scheme-blocked"
                     break
-                response = client.get(current)
-                chain.append(current)
-                ctype = response.headers.get("content-type", "")
-                body = response.text[:200000] if "text" in ctype or "html" in ctype else ""
-                if response.is_redirect and response.headers.get("location"):
-                    current = httpx.URL(current).join(response.headers["location"]).human_repr()
-                    continue
+                with client.stream("GET", current) as response:
+                    chain.append(current)
+                    ctype = response.headers.get("content-type", "")
+                    if response.is_redirect and response.headers.get("location"):
+                        current = str(httpx.URL(current).join(response.headers["location"]))
+                        continue
+                    content = bytearray()
+                    if "text" in ctype or "html" in ctype:
+                        for chunk in response.iter_bytes(chunk_size=8192):
+                            content.extend(chunk[:200000 - len(content)])
+                            if len(content) == 200000:
+                                break
+                    body = content.decode(response.encoding or "utf-8", errors="replace")
                 bundle.events.append(ExecEvent(type="network", name="link-capture", detail={"status": response.status_code, "chain": chain, "content_type": ctype}))
                 bundle.extracted.raw_text_excerpt = body[:4000]
+                bundle.hidden_text_hits = extract_hidden_html(body)
+                bundle.prompt_injection_hits = prompt_injection_hits(body)
                 bundle.network = NetworkActivity(attempted=True, hosts=[urlparse(u).hostname or "" for u in chain], blocked_hosts=[])
                 (outdir / "link-body.txt").write_text(body, encoding="utf-8")
+                if "html" in ctype.lower():
+                    shot = _capture_playwright_screenshot(current, outdir, timeout)
+                    if shot:
+                        bundle.rendered_pages.append(shot)
                 break
             else:
                 bundle.error = "redirect-limit-exceeded"
-    except (httpx.HTTPError, OSError, ValueError) as exc:
+    except (httpx.HTTPError, httpx.InvalidURL, OSError, ValueError, LookupError) as exc:
         bundle.error = f"link-analysis-failed: {exc}"
     (outdir / "redirect-chain.txt").write_text("\n".join(chain), encoding="utf-8")
     return bundle

@@ -1,1 +1,0 @@
-print('benign fixture')

@@ -42,8 +42,9 @@ def test_canaries_plant_and_scan(tmp_path: Path):
     planted = "\n".join(p.read_text() for p in tmp_path.rglob("*") if p.is_file())
     hits = scan_canaries(planted, canaries)
     assert set(hits) == {c.value for c in canaries}
-    assert len(canaries) == 4
-    assert len({c.value for c in canaries}) == 4
+    assert len(canaries) == 5
+    assert len({c.value for c in canaries}) == 5
+    assert {"GITHUB_TOKEN", "OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY"} <= {c.env_var for c in canaries}
 
 
 def test_settings_defaults_enforce_zero_secret_mode_and_16mib_cap(tmp_path):
