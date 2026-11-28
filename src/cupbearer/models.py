@@ -133,6 +133,9 @@ class ForensicBundle(BaseModel):
     analyzer_stderr: str = ""
     sanitized_pdf_path: str | None = None
     checkpoint_restore_ms: int | None = None
+    checkpoint_id: str | None = None
+    incarnation: int | None = None
+    partial_coverage: bool = False
     egress_policy: str = "deny-all"
     timed_out: bool = False
     error: str | None = None
@@ -153,8 +156,11 @@ class Verdict(BaseModel):
     verdict: VerdictType
     confidence: float = Field(ge=0, le=1)
     reasons: list[str] = Field(default_factory=list)
+    deterministic_reasons: list[str] = Field(default_factory=list)
     evidence: list[str] = Field(default_factory=list)
     immune_memory_hits: list[str] = Field(default_factory=list)
+    llm_summary: str | None = None
+    llm_intent_reason: str | None = None
     llm_degraded: bool = False
 
 
