@@ -233,7 +233,7 @@ def agent_verdict_response(inspection: Inspection, sanitized_pdf_path: str | Non
         incarnation=bundle.incarnation if bundle else None,
         egress_policy=bundle.egress_policy if bundle else None,
         checkpoint_restore_ms=bundle.checkpoint_restore_ms if bundle else None,
-        deterministic_reasons=list(verdict.deterministic_reasons or verdict.reasons),
+        deterministic_reasons=list(verdict.deterministic_reasons),
         counts={
             "canaries": len(bundle.canary_hits) if bundle else 0,
             "audit_events": sum(1 for event in bundle.events if event.type == "audit") if bundle else 0,
