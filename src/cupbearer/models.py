@@ -23,7 +23,11 @@ class ArtifactKind(StrEnum):
 class ArtifactSource(StrEnum):
     BOX = "box"
     TELEGRAM = "telegram"
+    WEB = "web"
     REPLAY = "replay"
+    API = "api"
+    CLI = "cli"
+    MCP = "mcp"
 
 
 class VerdictType(StrEnum):
@@ -39,6 +43,7 @@ class InspectionStatus(StrEnum):
     VERIFIED = "verified"
     HELD = "held"
     DISCARDED = "discarded"
+    FAILED = "failed"
 
 
 class Artifact(BaseModel):
@@ -65,6 +70,7 @@ class CanaryToken(BaseModel):
     kind: Literal["credential", "api_key", "beacon_url", "dns_host"]
     label: str
     planted_path: str | None = None
+    env_var: str | None = None
 
 
 class ExtractedFields(BaseModel):
@@ -121,10 +127,13 @@ class ForensicBundle(BaseModel):
     network: NetworkActivity = Field(default_factory=NetworkActivity)
     canaries: list[CanaryToken] = Field(default_factory=list)
     canary_hits: list[str] = Field(default_factory=list)
+    hidden_text_hits: list[str] = Field(default_factory=list)
     prompt_injection_hits: list[str] = Field(default_factory=list)
     analyzer_stdout: str = ""
     analyzer_stderr: str = ""
     sanitized_pdf_path: str | None = None
+    checkpoint_restore_ms: int | None = None
+    egress_policy: str = "deny-all"
     timed_out: bool = False
     error: str | None = None
 
@@ -145,6 +154,7 @@ class Verdict(BaseModel):
     confidence: float = Field(ge=0, le=1)
     reasons: list[str] = Field(default_factory=list)
     evidence: list[str] = Field(default_factory=list)
+    immune_memory_hits: list[str] = Field(default_factory=list)
     llm_degraded: bool = False
 
 
@@ -161,6 +171,9 @@ class Inspection(BaseModel):
     verdict: Verdict | None = None
     status: InspectionStatus = InspectionStatus.QUARANTINED
     box_file_id: str | None = None
+    box_source_sha1: str | None = None
+    filed_box_id: str | None = None
+    box_quarantined: bool = False
     telegram_chat_id: int | None = None
     telegram_message_id: int | None = None
     annotated_png_path: str | None = None
