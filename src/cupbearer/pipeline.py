@@ -88,6 +88,20 @@ class InspectionPipeline:
                     logger.warning("Could not auto-immunize inspection %s", inspection.id)
             if self.llm:
                 try:
+                    if (
+                        kind in {ArtifactKind.SKILL, ArtifactKind.REPO}
+                        and verdict.verdict != VerdictType.MALICIOUS
+                        and hasattr(self.llm, "skill_intent")
+                    ):
+                        intent = await self.llm.skill_intent(
+                            bundle.extracted.raw_text_excerpt or "", artifact.filename,
+                        )
+                        if intent.get("suspicious"):
+                            verdict.llm_intent_reason = str(intent.get("reason") or "semantic intent review flagged the artifact")
+                            if verdict.verdict == VerdictType.VERIFIED:
+                                verdict.verdict = VerdictType.SUSPICIOUS
+                                verdict.confidence = 0.72
+                            verdict.reasons.append("LLM intent review: " + verdict.llm_intent_reason)
                     brief = await self.llm.verdict_brief({
                         "extracted": bundle.extracted.model_dump(exclude={"raw_text_excerpt"}),
                         "hidden_text_hits": bundle.hidden_text_hits[:5],
@@ -99,7 +113,7 @@ class InspectionPipeline:
                         verdict.reasons.append(brief["summary"])
                 except LLMError:
                     verdict.llm_degraded = True
-                    if verdict.verdict == VerdictType.VERIFIED:
+                    if verdict.verdict != VerdictType.MALICIOUS:
                         verdict.verdict = VerdictType.SUSPICIOUS
                         verdict.confidence = 0.72
                         verdict.reasons.append("LLM review was unavailable")

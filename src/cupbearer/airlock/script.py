@@ -173,7 +173,10 @@ def _parse_strace_audit(
     return events, canary_hits, net_hosts
 
 
-def analyze_script(path: Path, outdir: Path, artifact: Artifact, timeout: int = 15) -> ForensicBundle:
+def analyze_script(
+    path: Path, outdir: Path, artifact: Artifact, timeout: int = 15,
+    *, repo_root: Path | None = None,
+) -> ForensicBundle:
     bundle = ForensicBundle(artifact=artifact)
     if path.is_file():
         try:
@@ -190,19 +193,31 @@ def analyze_script(path: Path, outdir: Path, artifact: Artifact, timeout: int = 
     with tempfile.TemporaryDirectory(prefix="cupbearer-detonate-") as tmp:
         root = Path(tmp)
         plant_canaries(root, canaries)
-        target = root / path.name
-        if path.is_dir():
-            shutil.copytree(path, target, dirs_exist_ok=True)
+        if repo_root:
+            copied_repo = root / "repo"
+            shutil.copytree(repo_root, copied_repo, symlinks=False)
+            try:
+                relative = path.resolve().relative_to(repo_root.resolve())
+            except ValueError:
+                relative = Path(path.name)
+            target = copied_repo / relative
         else:
-            shutil.copy2(path, target)
+            target = root / path.name
+            if path.is_dir():
+                shutil.copytree(path, target, dirs_exist_ok=True)
+            else:
+                shutil.copy2(path, target)
         argv, tracer = command_for(target, audit_log)
         bundle.events.append(ExecEvent(type="process", name="spawn", detail={"target": target.name, "tracer": tracer}))
+        env = canary_env(canaries, root)
+        if repo_root:
+            env["PYTHONPATH"] = str(root / "repo")
         try:
             proc = subprocess.run(
                 argv,
                 check=False,
                 cwd=root,
-                env=canary_env(canaries, root),
+                env=env,
                 capture_output=True,
                 text=True,
                 timeout=timeout,

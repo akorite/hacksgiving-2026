@@ -5,6 +5,7 @@ import pytest
 
 from cupbearer.connectors.airlock_client import (
     DENY_ALL_POLICY,
+    AirlockUnavailable,
     SpritesAirlockClient,
     parse_exec_frames,
 )
@@ -13,6 +14,7 @@ from cupbearer.connectors.gateway import GatewayClient, validate_gateway_path
 from cupbearer.connectors.llm_client import LLMError, extract_json
 from cupbearer.connectors.telegram_client import TelegramClient
 from cupbearer.models import ArtifactKind
+from cupbearer.store import Store
 
 
 def frame(t, payload):
@@ -34,6 +36,7 @@ def test_exec_frame_parser_stdout_stderr_exit():
     raw = frame(1, b"out") + frame(2, b"err") + frame(3, (0).to_bytes(4, "big"))
     result = parse_exec_frames(raw)
     assert (result.stdout, result.stderr, result.exit_code) == (b"out", b"err", 0)
+    assert parse_exec_frames(b"\x03\x01").exit_code == 1
     with pytest.raises(ValueError):
         parse_exec_frames(frame(1, b"out"))
 
@@ -41,22 +44,99 @@ def test_exec_frame_parser_stdout_stderr_exit():
 @pytest.mark.asyncio
 async def test_sprites_airlock_detonate_restores_in_finally_and_sends_no_provider_secrets():
     calls = []
+    policy = {}
     artifact = {"kind":"script","source":"replay","filename":"x.py","sha256":"a"*64,"size_bytes":1,"content_type":None,"source_id":None,"source_url":None,"received_at":"2026-01-01T00:00:00Z"}
     bundle = {"artifact":artifact,"extracted":{},"rendered_pages":[],"diff_regions":[],"events":[],"network":{"attempted":False,"hosts":[],"blocked_hosts":[]},"canaries":[],"canary_hits":[],"prompt_injection_hits":[],"analyzer_stdout":"","analyzer_stderr":"","sanitized_pdf_path":None,"timed_out":False,"error":None}
     def handler(request):
         calls.append((request.method, request.url.path, request.headers.get("authorization")))
         if request.url.path.endswith("/fs/write"): return httpx.Response(200, json={"ok": True})
-        if request.url.path.endswith("/policy/network"): return httpx.Response(200, json={"ok": True})
-        if request.url.path.endswith("/exec"): return httpx.Response(200, content=frame(1,b"")+frame(3,(0).to_bytes(4,"big")))
+        if request.url.path.endswith("/policy/network"):
+            if request.method == "POST":
+                policy.update(json.loads(request.content))
+                assert policy == DENY_ALL_POLICY
+            return httpx.Response(200, json=policy)
+        if request.url.path.endswith("/exec"):
+            assert request.url.params.get_list("cmd")[-1].endswith(".py")
+            assert policy == DENY_ALL_POLICY
+            return httpx.Response(200, content=b"\x03\x00")
         if request.url.path.endswith("/fs/read"): return httpx.Response(200, content=json.dumps(bundle).encode())
         if request.url.path.endswith("/restore"): return httpx.Response(200, text='{"type":"complete"}\n')
         return httpx.Response(404)
     client = SpritesAirlockClient(gateway(httpx.MockTransport(handler)), "cupbearer-airlock", "base")
     got = await client.detonate(b"print(1)", ArtifactKind.SCRIPT, "x.py")
     assert got.artifact.filename == "x.py"
+    assert got.checkpoint_restore_ms is not None and got.checkpoint_restore_ms >= 1
+    assert got.egress_policy == "deny-all"
     assert any(c[1].endswith("/restore") for c in calls)
     assert all("telegram" not in (c[2] or "").lower() and "box" not in (c[2] or "").lower() for c in calls)
     assert DENY_ALL_POLICY["rules"][0]["action"] == "deny"
+
+
+@pytest.mark.asyncio
+async def test_sprites_airlock_persists_rollback_failure_and_copies_pdf_evidence(tmp_path):
+    db = tmp_path / "butler.db"
+    policy = {}
+    calls = []
+    checkpoint_ok = False
+
+    def handler(request):
+        path = request.url.path.rsplit("/custom/conn/", 1)[1]
+        calls.append(path)
+        if path == "policy/network":
+            if request.method == "POST":
+                policy.update(json.loads(request.content))
+            return httpx.Response(200, json=policy)
+        if path == "fs/write":
+            return httpx.Response(200)
+        if path == "exec":
+            assert policy == DENY_ALL_POLICY
+            return httpx.Response(200, content=b"\x03\x00")
+        if path == "checkpoints/base/restore":
+            event = "complete" if checkpoint_ok else "info"
+            return httpx.Response(200, text=json.dumps({"type": event}) + "\n")
+        if path == "fs/read":
+            name = request.url.params["path"].rsplit("/", 1)[1]
+            if name == "bundle.json":
+                return httpx.Response(200, json={
+                    "artifact": {
+                        "kind": "pdf", "source": "replay", "filename": "payload.pdf",
+                        "sha256": "a" * 64, "size_bytes": 9,
+                    },
+                    "rendered_pages": [{"page": 1, "png_path": "/tmp/out/page-1.png", "width": 1, "height": 1}],
+                    "sanitized_pdf_path": "/tmp/out/sanitized.pdf",
+                })
+            return httpx.Response(200, content=name.encode())
+        return httpx.Response(404)
+
+    connector = gateway(httpx.MockTransport(handler))
+    store = Store(db)
+    client = SpritesAirlockClient(connector, "airlock", "base", store=store, pinned_gateway=True)
+    with pytest.raises(AirlockUnavailable):
+        await client.detonate(b"test", ArtifactKind.PDF, "invoice.pdf", output_dir=tmp_path / "failed")
+    assert store.airlock_is_dirty()
+    store.close()
+
+    store = Store(db)
+    client = SpritesAirlockClient(connector, "airlock", "base", store=store, pinned_gateway=True)
+    call_count = len(calls)
+    with pytest.raises(AirlockUnavailable):
+        await client.detonate(b"test", ArtifactKind.PDF, "invoice.pdf")
+    with store.airlock_guard(), pytest.raises(AirlockUnavailable, match="coordination"):
+        await client.recover()
+    assert len(calls) == call_count
+    checkpoint_ok = True
+    await client.recover()
+    assert not store.airlock_is_dirty()
+
+    output = tmp_path / "success"
+    bundle = await client.detonate(b"test", ArtifactKind.PDF, "invoice.pdf", output_dir=output)
+    assert bundle.rendered_pages[0].png_path == str(output / "page-1.png")
+    assert bundle.sanitized_pdf_path == str(output / "sanitized.pdf")
+    assert (output / "page-1.png").read_bytes() == b"page-1.png"
+    assert (output / "sanitized.pdf").read_bytes() == b"sanitized.pdf"
+    assert not store.airlock_is_dirty()
+    await connector.aclose()
+    store.close()
 
 
 @pytest.mark.asyncio
@@ -97,3 +177,10 @@ async def test_telegram_gateway_calls_carry_no_bot_token():
     assert result["message_id"] == 7
     assert seen[0][0].endswith("/sendMessage")
     assert "bot" not in seen[0][1].lower()
+
+
+def test_staged_name_preserves_repo_compound_suffixes():
+    from cupbearer.connectors.airlock_client import staged_name
+    assert staged_name("evil.tar.gz") == "payload.tar.gz"
+    assert staged_name("evil.tgz") == "payload.tgz"
+    assert staged_name("evil.zip") == "payload.zip"

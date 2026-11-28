@@ -30,7 +30,11 @@ class AirlockUnavailable(RuntimeError):
 
 
 def staged_name(filename: str) -> str:
-    suffix = PurePosixPath(filename.replace("\\", "/")).suffix.lower()
+    name = PurePosixPath(filename.replace("\\", "/")).name.lower()
+    for suffix in (".tar.gz", ".tgz", ".zip", ".tar"):
+        if name.endswith(suffix):
+            return "payload" + suffix
+    suffix = PurePosixPath(name).suffix.lower()
     if not re.fullmatch(r"\.[a-z0-9]{1,12}", suffix):
         suffix = ""
     return "payload" + suffix
