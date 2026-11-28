@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ideation: Headless Surfaces &amp; Hacksgiving 2026 Direction</title>
+  <style>
+    :root {
+      --bg: #fafaf7;
+      --surface: #ffffff;
+      --surface-muted: #f3f2ed;
+      --ink: #18181b;
+      --ink-secondary: #4a4a52;
+      --border: #e2e0d8;
+      --accent: #1e4d45;
+      --accent-tint: #eaf3f0;
+      --warn-ink: #7c3a12;
+      --warn-tint: #fdf1e6;
+      --neutral-tint: #efeee8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 2.5rem 1.25rem 4rem;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 16px;
+      line-height: 1.65;
+    }
+
+    main {
+      max-width: 54rem;
+      margin: 0 auto;
+    }
+
+    header {
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 1.25rem;
+    }
+
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(1.75rem, 3vw, 2.25rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .doc-meta-line {
+      margin: 0.25rem 0;
+      color: var(--ink-secondary);
+      font-size: 0.95rem;
+      max-width: 72ch;
+    }
+
+    details.doc-metadata {
+      margin-bottom: 2rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 1rem;
+      font-size: 0.9rem;
+    }
+
+    details.doc-metadata summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    details.doc-metadata dl {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 0.35rem 1.25rem;
+      margin: 0.75rem 0 0.25rem;
+    }
+
+    details.doc-metadata dt {
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      color: var(--ink-secondary);
+    }
+
+    details.doc-metadata dd {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      color: var(--ink);
+    }
+
+    section {
+      margin: 2.5rem 0;
+    }
+
+    h2 {
+      font-size: 1.4rem;
+      line-height: 1.3;
+      margin: 0 0 1rem;
+      padding-bottom: 0.4rem;
+      border-bottom: 1px solid var(--border);
+      letter-spacing: -0.01em;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      line-height: 1.35;
+      margin: 0 0 0.75rem;
+      color: var(--ink);
+    }
+
+    p, li {
+      max-width: 72ch;
+    }
+
+    ul, ol {
+      padding-left: 1.35rem;
+    }
+
+    li {
+      margin-bottom: 0.45rem;
+    }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.87em;
+      background: var(--surface-muted);
+      padding: 0.12em 0.35em;
+      border-radius: 4px;
+      color: var(--ink);
+    }
+
+    .context-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+
+    .context-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+    }
+
+    .context-block h3 {
+      font-size: 0.98rem;
+      margin: 0 0 0.5rem;
+      color: var(--accent);
+    }
+
+    .axes-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 0.6rem;
+    }
+
+    .axes-list li {
+      max-width: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.7rem 1rem;
+    }
+
+    .jump-nav {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1.15rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .jump-nav-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-secondary);
+      margin: 0 0 0.5rem;
+    }
+
+    .jump-nav ol {
+      margin: 0;
+      padding-left: 1.25rem;
+    }
+
+    .jump-nav li {
+      margin-bottom: 0.3rem;
+      max-width: none;
+    }
+
+    .jump-nav a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    .jump-nav a:hover {
+      text-decoration: underline;
+    }
+
+    article.idea-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.35rem 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .chip {
+      display: inline-block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.22rem 0.65rem;
+      border-radius: 999px;
+      background: var(--neutral-tint);
+      color: var(--ink);
+    }
+
+    .chip-accent {
+      background: var(--accent-tint);
+      color: var(--accent);
+    }
+
+    .chip-warn {
+      background: var(--warn-tint);
+      color: var(--warn-ink);
+    }
+
+    dl.idea-fields {
+      margin: 0;
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    dl.idea-fields .field-row {
+      display: grid;
+      gap: 0.2rem;
+    }
+
+    dl.idea-fields dt {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-secondary);
+    }
+
+    dl.idea-fields dd {
+      margin: 0;
+      max-width: 72ch;
+      color: var(--ink);
+    }
+
+    .visual-wrap {
+      margin: 1rem 0 1.15rem;
+      padding: 0.85rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+
+    .visual-wrap svg {
+      display: block;
+      margin: 0 auto;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .visual-caption {
+      margin: 0.5rem 0 0;
+      font-size: 0.82rem;
+      color: var(--ink-secondary);
+      text-align: center;
+      max-width: none;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      min-width: 36rem;
+    }
+
+    th, td {
+      text-align: left;
+      vertical-align: top;
+      padding: 0.75rem 0.9rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: var(--surface-muted);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-secondary);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    footer.composition-signal {
+      margin-top: 3rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: var(--ink-secondary);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Ideation: Headless Surfaces &amp; Hacksgiving 2026 Direction</h1>
+      <p class="doc-meta-line"><time datetime="2026-11-28">2026-11-28</time></p>
+      <p class="doc-meta-line"><strong>Focus:</strong> Rethinking Cupbearer's product surfaces — going zero-frontend / headless across Telegram, Box, CLI, and MCP — and sharpening Hacksgiving 2026 differentiation before the Nov 29 deadline.</p>
+    </header>
+
+    <details class="doc-metadata">
+      <summary>Document metadata</summary>
+      <dl>
+        <dt>topic</dt>
+        <dd>headless-surfaces</dd>
+        <dt>mode</dt>
+        <dd>repo-grounded</dd>
+      </dl>
+    </details>
+
+    <section id="codebase-context">
+      <h2>Codebase Context</h2>
+      <div class="context-grid">
+        <div class="context-block">
+          <h3>Current Surfaces &amp; Architecture</h3>
+          <ul>
+            <li><strong>Telegram Bot</strong> (<code>src/cupbearer/telegram_bot.py:17-180</code>): Locked to <code>TELEGRAM_OWNER_CHAT_ID</code> via webhook; handles forwarded files/URLs, <code>/sync</code>, <code>/replay</code>, inline <code>approve</code>/<code>discard</code> callbacks, reply-to-message Q&amp;A, and sends <code>xray.png</code> with an external <code>Open interactive X-Ray</code> browser link (<code>telegram_bot.py:167</code>). <code>TelegramClient</code> currently implements <code>send_message</code> and <code>send_photo</code> (<code>telegram_client.py:17-26</code>).</li>
+            <li><strong>Box Watcher</strong> (<code>src/cupbearer/box_watcher.py:23-99</code>, <code>pipeline.py:212-263</code>): Polls <code>Quarantine-Inbox</code>, uploads rasterized <code>sanitized.pdf</code> (for PDFs) or a 3-field <code>certificate.json</code> (for non-PDFs) to <code>Verified-Vault</code>, moves originals to <code>Quarantine-Hold</code> with verdict tags, and notifies Telegram.</li>
+            <li><strong>Web Light-Table SPA</strong> (<code>src/cupbearer/server.py:28-30,128-206</code>, <code>server/static/*</code>): Vanilla SPA at <code>/</code> and <code>/i/{id}</code> duplicating inspect/replay/sync/approve/discard/Q&amp;A; drives <code>__Host-cupbearer</code> cookie auth, Origin checks, CSP headers, and <code>DEMO_PUBLIC_REPLAY</code> route carving.</li>
+            <li><strong>Two-Sprite Airlock</strong> (<code>airlock/cli.py:23-73</code>, <code>connectors/airlock_client.py:23,164-283</code>, <code>canaries.py:12-71</code>): Runs inside a connector-free Airlock Sprite under <code>DENY_ALL_POLICY</code> (or single-host <code>allowlist-then-deny</code>), plants dynamic per-run canary files/env vars with <code>HOME</code> overridden to a temp root, runs PyMuPDF X-Ray/rasterization, Playwright link capture, and <code>SKILL.md</code>/<code>sys.addaudithook</code> tracing, then restores its NVMe checkpoint (<code>checkpoint_restore_ms</code>).</li>
+          </ul>
+        </div>
+
+        <div class="context-block">
+          <h3>Verified Gaps &amp; Leverage Points</h3>
+          <ul>
+            <li><strong>Pinecone immune-memory blind spot:</strong> <code>pipeline.py:198-203</code> only upserts to <code>immune-memory</code> on manual <code>discard()</code>, and <code>verdict.py:29-32</code> includes random per-run <code>cb-cred-&lt;hex&gt;</code> tokens inside <code>evidence</code>, degrading similarity recall.</li>
+            <li><strong>Unfinished seams:</strong> <code>ArtifactKind.REPO</code> silently falls through to <code>analyze_script</code> in <code>airlock/cli.py:48-53</code>; there is no Butler CLI entrypoint in <code>pyproject.toml</code> and no MCP surface despite <code>InspectionPipeline.inspect_bytes</code> (<code>pipeline.py:52</code>) being fully decoupled from FastAPI.</li>
+            <li><strong>Zero-secret Sprites posture:</strong> <code>GatewayClient</code> (<code>connectors/gateway.py:19-43</code>) and toolless <code>LLMClient</code> (<code>llm_client.py:37-58</code>, already supporting Ollama) keep credentials out of Sprites. Note that <code>DESK_ACCESS_TOKEN</code> still guards non-public <code>/api/*</code> routes even if browser HTML is deleted (<code>server.py:128-160</code>).</li>
+          </ul>
+        </div>
+
+        <div class="context-block">
+          <h3>External Context (Hacksgiving 2026 &amp; Prior Art)</h3>
+          <ul>
+            <li><strong>Hacksgiving 2026 (Nov 23-29, 2026):</strong> No UI/UX scorecard rubric. Requires an AI/personal agent on Fly.io Sprites using at least one Sprites Connector. Judges: Fly.io, <strong>TypeSafe AI, Box, Pinecone, Ollama, and Apify</strong>. Prizes: Grand Prize ($2,500), Second Place ($1,500), and <strong>The Weird Uncle Award ($1,000)</strong> for the strangest/most novel agent. Submission is a repo link, 1-2 sentence description, and short social demo post tagging <code>@flydotio</code>.</li>
+            <li><strong>2026 Market &amp; Prior Art:</strong> Headless CDR (Dangerzone CLI, Votiro/OPSWAT Box pipelines), agent skill scanners (Snyk Agent Scan, Cisco Skill Scanner — consensus is static regex is bypassed by prose obfuscation and needs semantic/behavioral checks), and inline MCP security gateways (MCPProxy, Invariant <code>mcp-scan</code>, <code>mcp-firewall</code>) all reflect a decisive shift away from standalone security dashboards toward Zero-UI embedded workflows and portable attestations.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="topic-axes">
+      <h2>Topic Axes</h2>
+      <ul class="axes-list">
+        <li><strong>1. Zero-UI &amp; Native Human Surfaces</strong> — Operating Cupbearer entirely inside Telegram, Box, or terminal without a browser SPA.</li>
+        <li><strong>2. Agent-to-Agent &amp; Protocol Surfaces (MCP / CLI / Hooks)</strong> — Exposing Cupbearer as an invisible pre-flight poison-taster for other AI agents.</li>
+        <li><strong>3. Sprites Architecture &amp; Proof-of-Detonation Mechanics</strong> — Making Fly.io Sprites' isolation, NVMe rollback, and memory loops undeniable without a dashboard.</li>
+        <li><strong>4. Judge-Aligned Ecosystem Integrations</strong> — Using Hacksgiving judge Connectors (Box, Pinecone, Ollama, TypeSafe AI, Apify) in load-bearing, realistic ways.</li>
+        <li><strong>5. Hackathon Packaging, Demo Story &amp; Weird-Uncle Differentiation</strong> — Winning the 20-second <code>@flydotio</code> demo, repo tryout, and Weird Uncle lane with zero browser UI.</li>
+      </ul>
+    </section>
+
+    <section id="ranked-ideas">
+      <h2>Ranked Ideas</h2>
+
+      <nav class="jump-nav" aria-label="Ranked ideas jump list">
+        <p class="jump-nav-title">Jump to idea (6 survivors across all 5 axes)</p>
+        <ol>
+          <li><a href="#idea-1">Delete the Web SPA: Pure Headless Telegram (Animated Wipe GIF + sanitized.pdf) &amp; Box</a></li>
+          <li><a href="#idea-2">cupbearer-mcp: Headless MCP Poison-Taster &amp; CLI for Claude Code / Cursor Agents</a></li>
+          <li><a href="#idea-3">Auto-Immunizing Airlock Loop (Auto-Upsert Pinecone immune-memory + Strip Canary Nonces)</a></li>
+          <li><a href="#idea-4">cupbearer flight: 20-Second Terminal Demo &amp; "Sacrificial Familiar" Weird-Uncle Voice</a></li>
+          <li><a href="#idea-5">Self-Proving Sprites Detonation Receipt (Enriched receipt.json + PDF Metadata Stamp)</a></li>
+          <li><a href="#idea-6">Toolless Ollama SKILL.md Semantic Intent Check + Offline ArtifactKind.REPO Archive Detonation</a></li>
+        </ol>
+      </nav>
+
+      <article id="idea-1" class="idea-card">
+        <h3>1. Delete the Web SPA: Pure Headless Telegram (Animated Wipe GIF + sanitized.pdf) &amp; Box</h3>
+        <div class="chip-row">
+          <span class="chip chip-accent">Zero-UI &amp; Native Human Surfaces</span>
+          <span class="chip">Confidence: 88%</span>
+          <span class="chip">Complexity: Low</span>
+        </div>
+
+        <div class="visual-wrap">
+          <svg viewBox="0 0 680 185" width="680" height="185" role="img" aria-label="Before and after architecture showing removal of browser SPA into native Telegram media and Box delivery">
+            <rect x="14" y="14" width="290" height="156" rx="10" fill="#fdf1e6" stroke="#c27a43" stroke-dasharray="6 4" stroke-width="1.5"/>
+            <text x="28" y="38" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#7c3a12">Before: Split Web + Chat Control Plane</text>
+            <rect x="28" y="52" width="262" height="34" rx="6" fill="#ffffff" stroke="#d4b090"/>
+            <text x="159" y="73" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#18181b">Telegram -&gt; External URL to /i/{id}</text>
+            <rect x="28" y="96" width="262" height="60" rx="6" fill="#ffffff" stroke="#d4b090"/>
+            <text x="159" y="118" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#18181b">SPA + __Host-cupbearer Cookies</text>
+            <text x="159" y="140" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#52525b">Origin checks + CSP + DEMO_PUBLIC_REPLAY</text>
+
+            <line x1="312" y1="92" x2="362" y2="92" stroke="#1e4d45" stroke-width="2"/>
+            <polygon points="362,86 374,92 362,98" fill="#1e4d45"/>
+
+            <rect x="380" y="14" width="286" height="156" rx="10" fill="#eaf3f0" stroke="#1e4d45" stroke-width="1.5"/>
+            <text x="394" y="38" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#1e4d45">After: Zero-HTML Native Surfaces</text>
+            <rect x="394" y="52" width="258" height="44" rx="6" fill="#ffffff" stroke="#8bb5ab"/>
+            <text x="523" y="71" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#18181b">Telegram Native Delivery</text>
+            <text x="523" y="88" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#4a4a52">Wipe GIF + sanitized.pdf + Inline Q&amp;A</text>
+            <rect x="394" y="106" width="258" height="44" rx="6" fill="#ffffff" stroke="#8bb5ab"/>
+            <text x="523" y="125" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#18181b">Box Folders + Headless Webhooks</text>
+            <text x="523" y="142" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#4a4a52">Zero HTML / Zero Cookie Auth Surface</text>
+          </svg>
+          <p class="visual-caption">Directional contrast: collapsing browser SPA/cookie auth into native Telegram media and Box folder delivery.</p>
+        </div>
+
+        <dl class="idea-fields">
+          <div class="field-row">
+            <dt>Description</dt>
+            <dd>Remove <code>src/cupbearer/server/static/*</code>, <code>/</code>, <code>/i/{id}</code>, <code>/api/auth/login</code>, <code>__Host-cupbearer</code> cookie handling, Origin CSRF middleware, CSP headers, and <code>DEMO_PUBLIC_REPLAY</code> route carving from <code>server.py</code>, leaving a lean headless webhook + token-gated machine intake service. To preserve Cupbearer's signature X-Ray wipe reveal without a browser, add lightweight <code>send_animation</code> and <code>send_document</code> methods to <code>TelegramClient</code> (~20 lines over the existing multipart helper), render a 2-second looping before/after wipe-curtain GIF from <code>page-1.png</code> and <code>xray.png</code> with Pillow (already installed), and attach <code>sanitized.pdf</code> directly in chat alongside the existing inline <code>Approve</code>/<code>Discard</code> buttons and reply-to-message Q&amp;A.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Axis</dt>
+            <dd>Zero-UI &amp; Native Human Surfaces</dd>
+          </div>
+          <div class="field-row">
+            <dt>Basis</dt>
+            <dd><code>direct:</code> <code>src/cupbearer/server.py:28-30,128-166,189-206</code> carries cookie auth, Origin checks, CSP, and <code>DEMO_PUBLIC_REPLAY</code> exclusively for the browser SPA, while <code>src/cupbearer/telegram_bot.py:167</code> splits chat UX with <code>Open interactive X-Ray</code> and <code>pipeline.py:95-96</code> already builds both <code>xray.png</code> and <code>sanitized.pdf</code>. <code>external:</code> Hacksgiving 2026 has no UI/UX rubric and enterprise security is shifting away from swivel-chair dashboards to zero-UI native surfaces.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Rationale</dt>
+            <dd>Deleting the browser SPA removes Cupbearer's largest custom-auth surface and cures the split-brain UX where a chat-first security butler forces users into a browser tab. Delivering an auto-playing X-Ray wipe GIF + scrubbed PDF natively in Telegram makes the 20-second social demo visually stronger than a dark-mode dashboard while proving "no frontend" as an intentional security posture.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Downsides</dt>
+            <dd>Drops the self-service public web replay page (<code>DEMO_PUBLIC_REPLAY</code>), so judge tryout must be carried by a zero-setup CLI command (Idea 4) or repo quickstart instead. Note also that <code>DESK_ACCESS_TOKEN</code> Bearer auth remains needed if machine <code>/api/*</code> routes stay exposed.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Confidence</dt>
+            <dd>88%</dd>
+          </div>
+          <div class="field-row">
+            <dt>Complexity</dt>
+            <dd>Low</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article id="idea-2" class="idea-card">
+        <h3>2. cupbearer-mcp: Headless MCP Poison-Taster &amp; CLI for Claude Code / Cursor Agents</h3>
+        <div class="chip-row">
+          <span class="chip chip-accent">Agent-to-Agent &amp; Protocol Surfaces (MCP / CLI / Hooks)</span>
+          <span class="chip">Confidence: 85%</span>
+          <span class="chip">Complexity: Medium</span>
+        </div>
+
+        <div class="visual-wrap">
+          <svg viewBox="0 0 680 120" width="680" height="120" role="img" aria-label="Agent-to-agent MCP airlock flow between coding agent, cupbearer-mcp, and Sprites Airlock">
+            <rect x="12" y="24" width="150" height="64" rx="8" fill="#ffffff" stroke="#52525b" stroke-width="1.5"/>
+            <text x="87" y="51" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#18181b">Host AI Agent</text>
+            <text x="87" y="70" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#4a4a52">Claude Code / Cursor</text>
+
+            <line x1="162" y1="56" x2="210" y2="56" stroke="#1e4d45" stroke-width="2"/>
+            <polygon points="210,50 222,56 210,62" fill="#1e4d45"/>
+
+            <rect x="224" y="20" width="176" height="72" rx="18" fill="#eaf3f0" stroke="#1e4d45" stroke-width="1.5"/>
+            <text x="312" y="48" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e4d45">cupbearer-mcp (stdio)</text>
+            <text x="312" y="67" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#18181b">taste_file / taste_skill / url</text>
+
+            <line x1="400" y1="56" x2="448" y2="56" stroke="#1e4d45" stroke-width="2"/>
+            <polygon points="448,50 460,56 448,62" fill="#1e4d45"/>
+
+            <rect x="462" y="18" width="206" height="76" rx="8" fill="#fdf1e6" stroke="#c27a43" stroke-width="1.5"/>
+            <text x="565" y="44" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#7c3a12">Fly.io Airlock Sprite</text>
+            <text x="565" y="63" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#18181b">DENY_ALL + Canaries + Audit</text>
+            <text x="565" y="80" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#4a4a52">Returns clean text or hard block</text>
+          </svg>
+          <p class="visual-caption">Directional flow: Cupbearer acts as a synchronous pre-flight airlock so untrusted bytes never enter the calling agent's context window.</p>
+        </div>
+
+        <dl class="idea-fields">
+          <div class="field-row">
+            <dt>Description</dt>
+            <dd>Expose <code>InspectionPipeline</code> as a lightweight, zero-extra-dependency stdio MCP server (<code>cupbearer-mcp</code>, speaking standard JSON-RPC 2.0) plus a companion <code>cupbearer taste &lt;path|url&gt;</code> Unix CLI that exits <code>0</code> with the sanitized output path on <code>VERIFIED</code> and non-zero with a concise forensic reason on <code>MALICIOUS</code>/<code>HELD</code>. Instead of blocking synchronously on human Telegram approvals (which causes tool timeouts), return deterministic synchronous verdicts straight to Claude Code, Cursor, or OpenClaw—optionally firing an asynchronous Telegram alert when a poison attempt is blocked.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Axis</dt>
+            <dd>Agent-to-Agent &amp; Protocol Surfaces (MCP / CLI / Hooks)</dd>
+          </div>
+          <div class="field-row">
+            <dt>Basis</dt>
+            <dd><code>direct:</code> <code>src/cupbearer/pipeline.py:52</code> (<code>inspect_bytes</code>) and <code>src/cupbearer/server.py:246-250</code> (streaming <code>POST /api/inspect</code>) are already decoupled from HTML/Telegram. <code>external:</code> 2026 agentic security tooling (MCPProxy, Invariant <code>mcp-scan</code>, <code>mcp-firewall</code>) converges on headless inline MCP/CLI gates because human portals cannot sit inside automated agent loops.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Rationale</dt>
+            <dd>Gives "no frontends" its sharpest product justification: Cupbearer's most frequent user is another AI agent that literally has no browser. Showing Claude Code refuse a poisoned <code>SKILL.md</code> or white-text invoice PDF because Cupbearer tasted it inside a Fly Sprite first is an instantly legible 2026 story.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Downsides</dt>
+            <dd>Adds a new protocol surface to test and document before the Nov 29 deadline; remote Sprite round-trips (~2-6s per file) require clear timeouts when called from IDE hooks.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Confidence</dt>
+            <dd>85%</dd>
+          </div>
+          <div class="field-row">
+            <dt>Complexity</dt>
+            <dd>Medium</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article id="idea-3" class="idea-card">
+        <h3>3. Auto-Immunizing Airlock Loop (Auto-Upsert Pinecone immune-memory + Strip Canary Nonces)</h3>
+        <div class="chip-row">
+          <span class="chip chip-accent">Sprites Architecture &amp; Proof-of-Detonation Mechanics</span>
+          <span class="chip">Confidence: 95%</span>
+          <span class="chip">Complexity: Low</span>
+        </div>
+
+        <div class="visual-wrap">
+          <svg viewBox="0 0 680 155" width="680" height="155" role="img" aria-label="Split feedback loop: Airlock Sprite resets via NVMe checkpoint while normalized threat signature writes to Pinecone immune-memory">
+            <rect x="14" y="46" width="166" height="60" rx="8" fill="#fdf1e6" stroke="#c27a43" stroke-width="1.5"/>
+            <text x="97" y="72" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#7c3a12">MALICIOUS Verdict</text>
+            <text x="97" y="90" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#18181b">Canary / Audit / X-Ray</text>
+
+            <line x1="180" y1="62" x2="246" y2="36" stroke="#1e4d45" stroke-width="2"/>
+            <polygon points="244,30 256,33 248,42" fill="#1e4d45"/>
+
+            <line x1="180" y1="90" x2="246" y2="116" stroke="#52525b" stroke-width="2"/>
+            <polygon points="248,110 256,119 244,122" fill="#52525b"/>
+
+            <rect x="260" y="12" width="184" height="50" rx="18" fill="#eaf3f0" stroke="#1e4d45" stroke-width="1.5"/>
+            <text x="352" y="34" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e4d45">Normalize &amp; Strip Nonces</text>
+            <text x="352" y="51" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#18181b">Drop cb-cred-&lt;hex&gt; + REPLAY</text>
+
+            <line x1="444" y1="37" x2="494" y2="37" stroke="#1e4d45" stroke-width="2"/>
+            <polygon points="494,31 506,37 494,43" fill="#1e4d45"/>
+
+            <rect x="508" y="12" width="158" height="50" rx="8" fill="#ffffff" stroke="#1e4d45" stroke-width="1.5"/>
+            <text x="587" y="34" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#18181b">Pinecone Memory</text>
+            <text x="587" y="51" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#4a4a52">Permanent immunity</text>
+
+            <rect x="260" y="92" width="406" height="48" rx="8" fill="#f3f2ed" stroke="#52525b" stroke-width="1.5"/>
+            <text x="463" y="113" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#18181b">Sprites NVMe Checkpoint Restore (~150 ms)</text>
+            <text x="463" y="130" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#4a4a52">Total VM amnesia for safety — zero residual taint</text>
+          </svg>
+          <p class="visual-caption">Directional loop: disposable VM amnesia paired with automatic persistent immune memory in Pinecone.</p>
+        </div>
+
+        <dl class="idea-fields">
+          <div class="field-row">
+            <dt>Description</dt>
+            <dd>Close a live blind spot in <code>src/cupbearer/pipeline.py</code> (~10 lines): automatically upsert confirmed non-<code>REPLAY</code> <code>MALICIOUS</code> verdicts into Pinecone's <code>immune-memory</code> namespace immediately after Airlock detonation rather than waiting for a human to click <code>Discard</code>. Simultaneously strip random per-run canary nonce strings (<code>cb-cred-&lt;hex&gt;</code>) before indexing so semantic similarity matches future attack variants instead of random token noise.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Axis</dt>
+            <dd>Sprites Architecture &amp; Proof-of-Detonation Mechanics</dd>
+          </div>
+          <div class="field-row">
+            <dt>Basis</dt>
+            <dd><code>direct:</code> <code>src/cupbearer/pipeline.py:198-203</code> runs <code>pinecone.upsert_record("immune-memory", ...)</code> exclusively inside manual <code>discard()</code>, while <code>src/cupbearer/verdict.py:29-32</code> injects per-run random canary tokens into <code>evidence</code>, and <code>src/cupbearer/connectors/airlock_client.py:281-283</code> always rolls back the Airlock checkpoint afterward.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Rationale</dt>
+            <dd>Turns a passive button-click side effect into a genuine zero-UI autonomous loop: every poison that kills the Airlock Sprite is permanently memorized in Pinecone (a Hacksgiving judge) while the Sprite itself resets to clean NVMe in milliseconds. Highest value-per-line change in the entire candidate set.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Downsides</dt>
+            <dd>A false-positive <code>MALICIOUS</code> verdict could pollute <code>immune-memory</code> unless gated strictly on high-signal deterministic triggers (canary/audit hits or confirmed hidden-text injection) and excluding <code>ArtifactSource.REPLAY</code>.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Confidence</dt>
+            <dd>95%</dd>
+          </div>
+          <div class="field-row">
+            <dt>Complexity</dt>
+            <dd>Low</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article id="idea-4" class="idea-card">
+        <h3>4. cupbearer flight: 20-Second Terminal Demo &amp; "Sacrificial Familiar" Weird-Uncle Voice</h3>
+        <div class="chip-row">
+          <span class="chip chip-accent">Hackathon Packaging, Demo Story &amp; Weird-Uncle Differentiation</span>
+          <span class="chip">Confidence: 84%</span>
+          <span class="chip">Complexity: Low</span>
+        </div>
+
+        <dl class="idea-fields">
+          <div class="field-row">
+            <dt>Description</dt>
+            <dd>Add a single headless CLI command (<code>cupbearer flight</code> in <code>pyproject.toml</code> scripts) that any judge or viewer can run in one line—and that doubles as the 20-second <code>@flydotio</code> demo clip—executing three escalating fixtures back-to-back (clean invoice PDF, white-on-white prompt-injection PDF, booby-trapped <code>SKILL.md</code>) and printing crisp live stage telemetry: <code>EGRESS SEALED (domain:* deny)</code> -&gt; <code>CANARY TRIPPED</code> -&gt; <code>NVME RESTORED (X ms)</code> -&gt; <code>ANTIBODY FILED</code>. Pair it with a restrained, deadpan "immortal royal poison-taster" voice (tracking lifetime incarnations survived across checkpoint restores) in both CLI output and 3 lines of <code>telegram_bot.py:_caption</code>.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Axis</dt>
+            <dd>Hackathon Packaging, Demo Story &amp; Weird-Uncle Differentiation</dd>
+          </div>
+          <div class="field-row">
+            <dt>Basis</dt>
+            <dd><code>direct:</code> <code>src/cupbearer/telegram_bot.py:29-31,134-151</code> locks Telegram commands to one <code>TELEGRAM_OWNER_CHAT_ID</code> (so judges cannot run <code>/replay</code> on the owner's bot) while already formatting <code>Airlock restored in {bundle.checkpoint_restore_ms} ms</code>; <code>pyproject.toml:25</code> currently exposes only <code>cupbearer-airlock</code> with no user-facing CLI. <code>external:</code> Hacksgiving 2026 awards $1,000 for <strong>The Weird Uncle Award</strong> (strangest/most novel agent) alongside Grand Prize ($2,500) via a short <code>@flydotio</code> demo post.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Rationale</dt>
+            <dd>If the web SPA is cut, judges need a zero-login way to witness Cupbearer live in under 20 seconds. A hypnotic terminal flight recorder framing NVMe checkpoint rollback as an immortal familiar tasting poison, dying, and resurrecting in ~150ms positions Cupbearer simultaneously for Grand Prize engineering rigor and the Weird Uncle Award.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Downsides</dt>
+            <dd>If the voice leans too theatrical it can undercut security credibility; keep telemetry deadpan, factual, and monospace-clean rather than verbose roleplay.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Confidence</dt>
+            <dd>84%</dd>
+          </div>
+          <div class="field-row">
+            <dt>Complexity</dt>
+            <dd>Low</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article id="idea-5" class="idea-card">
+        <h3>5. Self-Proving Sprites Detonation Receipt (Enriched receipt.json + PDF Metadata Stamp)</h3>
+        <div class="chip-row">
+          <span class="chip chip-accent">Sprites Architecture &amp; Proof-of-Detonation Mechanics</span>
+          <span class="chip">Confidence: 76%</span>
+          <span class="chip">Complexity: Low</span>
+        </div>
+
+        <div class="visual-wrap">
+          <svg viewBox="0 0 680 125" width="680" height="125" role="img" aria-label="Self-proving artifact structure showing detonation metadata traveling inside sanitized.pdf and Box receipt">
+            <rect x="16" y="18" width="215" height="86" rx="8" fill="#ffffff" stroke="#52525b" stroke-width="1.5"/>
+            <text x="123" y="42" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#18181b">sanitized.pdf (Rasterized)</text>
+            <rect x="30" y="54" width="187" height="38" rx="6" fill="#eaf3f0" stroke="#1e4d45"/>
+            <text x="123" y="77" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="600" fill="#1e4d45">PyMuPDF Detonation Metadata</text>
+
+            <text x="258" y="66" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="700" fill="#52525b">+</text>
+
+            <rect x="284" y="18" width="188" height="86" rx="8" fill="#ffffff" stroke="#1e4d45" stroke-width="1.5"/>
+            <text x="378" y="42" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e4d45">receipt.json (Every File)</text>
+            <text x="378" y="63" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#4a4a52">input &amp; output SHA-256</text>
+            <text x="378" y="80" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#4a4a52">egress_policy + restore_ms</text>
+
+            <line x1="472" y1="61" x2="516" y2="61" stroke="#1e4d45" stroke-width="2"/>
+            <polygon points="516,55 528,61 516,67" fill="#1e4d45"/>
+
+            <rect x="530" y="28" width="136" height="66" rx="18" fill="#f3f2ed" stroke="#52525b" stroke-width="1.5"/>
+            <text x="598" y="57" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#18181b">Zero Dashboard</text>
+            <text x="598" y="75" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#4a4a52">Proof travels inline</text>
+          </svg>
+          <p class="visual-caption">Directional sketch: hardware isolation proof embedded directly in cleared artifacts instead of a hosted trust portal.</p>
+        </div>
+
+        <dl class="idea-fields">
+          <div class="field-row">
+            <dt>Description</dt>
+            <dd>Upgrade the thin 3-field <code>certificate.json</code> stub (<code>pipeline.py:251-256</code>, currently emitted only for non-PDFs) into a structured <strong>Sprites Detonation Receipt</strong> containing <code>input_sha256</code>, <code>sanitized_sha256</code>, verified <code>egress_policy</code> (<code>deny-all</code> or <code>allowlist-then-deny</code>), <code>checkpoint_id</code>, measured <code>checkpoint_restore_ms</code>, and canary/audit-hook counts—without introducing private signing keys that would violate Cupbearer's zero-secret Sprites posture. Embed the receipt JSON inside <code>sanitized.pdf</code>'s PyMuPDF metadata dictionary via <code>doc.set_metadata()</code> (~5 lines in <code>airlock/pdf.py</code>) and upload the enriched receipt alongside cleared Box files.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Axis</dt>
+            <dd>Sprites Architecture &amp; Proof-of-Detonation Mechanics</dd>
+          </div>
+          <div class="field-row">
+            <dt>Basis</dt>
+            <dd><code>direct:</code> <code>src/cupbearer/pipeline.py:251-256</code> writes only <code>{"inspection_id", "sha256", "verdict"}</code> and skips receipts for PDFs, even though <code>src/cupbearer/connectors/airlock_client.py:189-194,271,281-283</code> already verifies live Sprites network rules and measures <code>checkpoint_restore_ms</code>. <code>external:</code> Zero-UI security pipelines favor portable attestation metadata traveling with cleared files over dashboard badges.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Rationale</dt>
+            <dd>When there is no web frontend, the cleared file itself becomes the proof surface. Downstream agents, Box workflows, and judges inspecting a cleared PDF can read the exact Fly.io Sprites isolation policy and rollback latency straight from the artifact.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Downsides</dt>
+            <dd>Without cryptographic signatures (deliberately omitted to keep zero raw keys inside Sprites), metadata provides structured audit provenance rather than tamper-proof third-party authentication.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Confidence</dt>
+            <dd>76%</dd>
+          </div>
+          <div class="field-row">
+            <dt>Complexity</dt>
+            <dd>Low</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article id="idea-6" class="idea-card">
+        <h3>6. Toolless Ollama SKILL.md Semantic Intent Check + Offline ArtifactKind.REPO Archive Detonation</h3>
+        <div class="chip-row">
+          <span class="chip chip-accent">Judge-Aligned Ecosystem Integrations</span>
+          <span class="chip">Confidence: 72%</span>
+          <span class="chip">Complexity: Medium</span>
+        </div>
+
+        <dl class="idea-fields">
+          <div class="field-row">
+            <dt>Description</dt>
+            <dd>Deepen headless detection on two real weak spots without breaking Cupbearer's safety boundaries. First, keep <code>LLMClient</code> strictly toolless (<code>llm_client.py:37-58</code> via the <strong>Ollama</strong> Sprites Connector) but extend its structured JSON prompt on <code>SKILL.md</code> artifacts to classify covert prose-level credential exfiltration or social-engineering intent that evades static regexes. Second, fix the unbranched <code>ArtifactKind.REPO</code> fallthrough in <code>airlock/cli.py:48-53</code> cleanly via <strong>offline archive inspection</strong> (zip/tarball under the 16 MiB cap detonated under <code>DENY_ALL_POLICY</code>—scanning <code>SKILL.md</code>, manifests, and Python hooks against existing <code>canaries.py</code> decoys without flaky multi-host git cloning).</dd>
+          </div>
+          <div class="field-row">
+            <dt>Axis</dt>
+            <dd>Judge-Aligned Ecosystem Integrations</dd>
+          </div>
+          <div class="field-row">
+            <dt>Basis</dt>
+            <dd><code>direct:</code> <code>src/cupbearer/airlock/cli.py:48-53</code> silently routes <code>ArtifactKind.REPO</code> into <code>analyze_script</code>, and <code>src/cupbearer/connectors/llm_client.py:37-58</code> already supports Ollama's toolless <code>api/generate</code> JSON mode. <code>external:</code> Snyk's <em>ToxicSkills</em> and Cisco's Skill Scanner show static regex alone misses prose-obfuscated <code>SKILL.md</code> attacks; Ollama is on the Hacksgiving 2026 judging panel.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Rationale</dt>
+            <dd>Upgrades Ollama from a cosmetic verdict-summary writer into a load-bearing security layer for natural-language skill attacks while closing a latent enum bug (<code>ArtifactKind.REPO</code>) inside the existing 16 MiB / <code>DENY_ALL_POLICY</code> envelope.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Downsides</dt>
+            <dd>Semantic LLM classification can still produce occasional false positives on security-education skills, so Ollama intent flags should escalate to <code>SUSPICIOUS</code>/<code>HELD</code> rather than auto-mutating Pinecone <code>immune-memory</code>.</dd>
+          </div>
+          <div class="field-row">
+            <dt>Confidence</dt>
+            <dd>72%</dd>
+          </div>
+          <div class="field-row">
+            <dt>Complexity</dt>
+            <dd>Medium</dd>
+          </div>
+        </dl>
+      </article>
+    </section>
+
+    <section id="rejection-summary">
+      <h2>Rejection Summary</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Idea</th>
+              <th>Reason Rejected</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1</td>
+              <td>Honey-Sprite Dangle Room baked into Airlock checkpoint</td>
+              <td>Basis refuted by code verification — <code>canaries.py:12-71</code> already plants dynamic per-run fake secrets (<code>.aws/credentials</code>, <code>GITHUB_TOKEN</code>, <code>OPENAI_API_KEY</code>) and overrides <code>HOME</code>/<code>USERPROFILE</code> to a temp dir, so static checkpoint decoys wouldn't even sit in <code>HOME</code>.</td>
+            </tr>
+            <tr>
+              <td>2</td>
+              <td>Box Bidirectional Webhooks, File Comments &amp; File-Request State Machine</td>
+              <td>Basis refuted / $0 infeasible — Box Free tier lacks File Requests and Custom Metadata, <code>box_client.py</code> has no webhook or comment APIs, and extra files in <code>Quarantine-Hold</code> conflict with <code>BoxWatcher</code> invariants.</td>
+            </tr>
+            <tr>
+              <td>3</td>
+              <td>Dual-Checkpoint "Corpse &amp; Resurrection" Forensics</td>
+              <td>Basis refuted / too expensive — <code>SpritesAirlockClient</code> only calls <code>checkpoints/{id}/restore</code> (no checkpoint creation/GC), and per-infection snapshots risk free-tier storage bloat and delay rollback.</td>
+            </tr>
+            <tr>
+              <td>4</td>
+              <td>Adversarial Time-Shift &amp; Multi-Persona Differential Detonation</td>
+              <td>Too expensive / ungrounded — no <code>libfaketime</code> or persona runner exists in <code>script.py</code>, runs are serialized under <code>_exclusive</code>, and two-pass rollback doubles latency for unvalidated evasion heuristics.</td>
+            </tr>
+            <tr>
+              <td>5</td>
+              <td>Proactive Apify-to-Pinecone "Herd Vaccination" Multi-Judge Chain</td>
+              <td>Too expensive relative to Nov 29 deadline — zero Apify/TypeSafe client, connector, or scheduler exists in the repo; wiring a 4-vendor autonomous scraper in &lt;24h on $0 tiers is unrealistic.</td>
+            </tr>
+            <tr>
+              <td>6</td>
+              <td>Public Quarantine Museum (Read-Only Box Shared Folder)</td>
+              <td>Basis refuted — <code>box_client.py</code> lacks shared-link APIs, and a static folder is less compelling than an executable <code>cupbearer flight</code> CLI tryout.</td>
+            </tr>
+            <tr>
+              <td>7</td>
+              <td>Tool-Calling Sacrificial Victim LLM Loop (Ollama with mock tools)</td>
+              <td>Refuted as framed (narrowed into Idea 6) — <code>llm_client.py:37-58</code> is intentionally toolless <code>api/generate</code>; adding tool-calling loops introduces latency, timeouts, and non-determinism.</td>
+            </tr>
+            <tr>
+              <td>8</td>
+              <td>Live Git-Clone <code>ArtifactKind.REPO</code> over Single-Host Allowlist</td>
+              <td>Partially refuted (narrowed into Idea 6) — single-host <code>allowlist-then-deny</code> breaks multi-host git dependencies/submodules, and Airlock <code>fs/write</code> caps at 16 MiB.</td>
+            </tr>
+            <tr>
+              <td>9</td>
+              <td>Synchronous <code>PreToolUse</code> Hook Blocking on Telegram Two-Man Callbacks</td>
+              <td>Refuted as framed (narrowed into Idea 2) — IDE/agent <code>PreToolUse</code> hooks time out waiting for human Telegram button clicks, and <code>telegram_bot.py:117-132</code> only approves/discards persisted Box/store inspections.</td>
+            </tr>
+            <tr>
+              <td>10</td>
+              <td>Ed25519 / HMAC Cryptographically Signed PDF Receipts</td>
+              <td>Too expensive / conflicts with architecture (narrowed into Idea 5) — storing a signing private key on the Butler contradicts Cupbearer's zero-secret Sprites posture without solving key distribution.</td>
+            </tr>
+            <tr>
+              <td>11</td>
+              <td>Cross-Surface Permadeath <code>morgue-&lt;id&gt;.txt</code> File Subsystem</td>
+              <td>Overengineered for 24h deadline (distilled into Idea 4) — a full morgue-file subsystem across Box/CLI/Telegram adds clutter when a crisp CLI flight recorder + 3 lines of caption voice achieve the same Weird Uncle punch.</td>
+            </tr>
+            <tr>
+              <td>12</td>
+              <td>Oversized Cross-Cutting Mega-Bundles (X1-X4)</td>
+              <td>Duplicates stronger standalone survivors and bundled refuted components (static checkpoint decoys, corpse checkpoints, Box shared links, blocking Telegram hooks).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="composition-signal">Composed 2026-11-28T19:55+07:00 by ce-ideate from user request: "Let's think more, no frontends? etc"</footer>
+  </main>
+</body>
+</html>
