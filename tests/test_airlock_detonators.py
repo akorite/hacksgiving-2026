@@ -226,3 +226,18 @@ def test_pack_directory_to_zip_and_targz_repo_verified_input(tmp_path):
     bundle = analyze_repo(tarpath, tmp_path / "out", art(tarpath, ArtifactKind.REPO), timeout=3)
     assert bundle.error is None
     assert bundle.partial_coverage is False
+
+
+def test_render_wipe_gif_is_animated_and_looping(tmp_path):
+    from cupbearer.annotator import render_wipe_gif
+    from PIL import Image
+
+    page = tmp_path / "page.png"; xray = tmp_path / "xray.png"; gif = tmp_path / "xray.gif"
+    Image.new("RGB", (320, 180), "white").save(page)
+    Image.new("RGB", (320, 180), "black").save(xray)
+    render_wipe_gif(page, xray, gif, frames=6)
+    with Image.open(gif) as img:
+        assert getattr(img, "is_animated", False)
+        assert img.n_frames > 1
+        assert img.info.get("loop") == 0
+        assert img.width <= 640

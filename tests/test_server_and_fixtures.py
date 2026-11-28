@@ -174,6 +174,8 @@ def test_telegram_webhook_dispatches_owner_documents_and_callbacks(tmp_path):
         def __init__(self):
             self.downloads = []
             self.photos = []
+            self.animations = []
+            self.documents = []
             self.messages = []
             self.callbacks = []
 
@@ -184,6 +186,14 @@ def test_telegram_webhook_dispatches_owner_documents_and_callbacks(tmp_path):
         async def send_photo(self, chat_id, png, caption, markup):
             self.photos.append((chat_id, png, caption, markup))
             return {"message_id": 42}
+
+        async def send_animation(self, chat_id, gif, caption, markup=None):
+            self.animations.append((chat_id, gif, caption, markup))
+            return {"message_id": 44}
+
+        async def send_document(self, chat_id, content, filename, caption="", reply_to_message_id=None):
+            self.documents.append((chat_id, filename, caption, reply_to_message_id))
+            return {"message_id": 45}
 
         async def send_message(self, chat_id, text, markup=None):
             self.messages.append((chat_id, text))
@@ -230,8 +240,12 @@ def test_telegram_webhook_dispatches_owner_documents_and_callbacks(tmp_path):
         assert c.post(url, headers=headers, json={"update_id": 4, "message": {
             "message_id": 12, "chat": owner, "from": owner, "text": "/replay invoice",
         }}).status_code == 200
-        assert len(bot.photos) == 2
-        assert "MALICIOUS" in bot.photos[-1][2]
+        assert len(bot.photos) == 1
+        assert len(bot.animations) == 1
+        assert "MALICIOUS" in bot.animations[-1][2]
+        assert "Incarnation #" in bot.animations[-1][2]
+        assert "NVMe respawn" in bot.animations[-1][2]
+        assert (bot.animations[-1][3] is None) or not any("url" in b for row in bot.animations[-1][3]["inline_keyboard"] for b in row)
     store.close()
 
 

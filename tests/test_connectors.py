@@ -169,14 +169,18 @@ async def test_telegram_gateway_calls_carry_no_bot_token():
     seen = []
     def handler(request):
         seen.append((request.url.path, request.headers.get("authorization","")))
-        if request.url.path.endswith("/sendMessage"):
+        if request.url.path.endswith(("/sendMessage", "/sendAnimation", "/sendDocument")):
             return httpx.Response(200, json={"ok": True, "result": {"message_id": 7}})
         return httpx.Response(200, json={"ok": True, "result": {}})
     client = TelegramClient(gateway(httpx.MockTransport(handler), "telegram"))
     result = await client.send_message(1, "hello")
     assert result["message_id"] == 7
+    await client.send_animation(1, b"GIF89a", "caption")
+    await client.send_document(1, b"%PDF-1", "cupbearer-id-sanitized.pdf")
     assert seen[0][0].endswith("/sendMessage")
-    assert "bot" not in seen[0][1].lower()
+    assert any(path.endswith("/sendAnimation") for path, _ in seen)
+    assert any(path.endswith("/sendDocument") for path, _ in seen)
+    assert all("bot" not in auth.lower() for _, auth in seen)
 
 
 def test_staged_name_preserves_repo_compound_suffixes():

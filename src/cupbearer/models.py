@@ -201,6 +201,7 @@ class Inspection(BaseModel):
     telegram_chat_id: int | None = None
     telegram_message_id: int | None = None
     annotated_png_path: str | None = None
+    annotated_gif_path: str | None = None
     sanitized_pdf_path: str | None = None
     chat: list[ChatEntry] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=utcnow)
