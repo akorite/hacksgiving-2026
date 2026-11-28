@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import os
 import sys
 import tempfile
@@ -14,9 +13,13 @@ import httpx
 
 from .airlock.cli import detect_kind
 from .airlock.repo import pack_directory_to_zip
-from .box_watcher import kind_for_name
 from .connectors.airlock_client import LocalAirlockClient
-from .fixtures import build_clean_invoice_pdf, build_rigged_invoice_pdf, clean_invoice_baseline, resolve_fixture
+from .fixtures import (
+    build_clean_invoice_pdf,
+    build_rigged_invoice_pdf,
+    clean_invoice_baseline,
+    resolve_fixture,
+)
 from .models import ArtifactKind, ArtifactSource, Inspection, agent_verdict_response
 from .pipeline import InspectionPipeline
 from .store import Store
@@ -207,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     taste_parser.add_argument("--json", action="store_true")
     taste_parser.add_argument("--remote")
     taste_parser.add_argument("--allow-unsafe-local-exec", action="store_true")
-    flight_parser = sub.add_parser("flight")
+    sub.add_parser("flight")
     args = parser.parse_args(argv)
     if args.command == "taste":
         return taste(args)

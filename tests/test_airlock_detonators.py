@@ -165,7 +165,9 @@ def test_stamp_pdf_receipt_metadata_round_trip_without_page_text(tmp_path):
 
 
 def test_repo_zip_detonates_multifile_python_and_catches_canary(tmp_path):
-    import io, zipfile
+    import io
+    import zipfile
+
     from cupbearer.airlock.repo import analyze_repo
 
     archive = tmp_path / "repo.zip"
@@ -182,7 +184,8 @@ def test_repo_zip_detonates_multifile_python_and_catches_canary(tmp_path):
 
 
 def test_repo_archive_guards_traversal_symlink_and_partial_coverage(tmp_path):
-    import io, zipfile
+    import zipfile
+
     from cupbearer.airlock.repo import analyze_repo
 
     evil = tmp_path / "evil.zip"
@@ -209,7 +212,9 @@ def test_repo_archive_guards_traversal_symlink_and_partial_coverage(tmp_path):
 
 
 def test_pack_directory_to_zip_and_targz_repo_verified_input(tmp_path):
-    import io, tarfile
+    import io
+    import tarfile
+
     from cupbearer.airlock.repo import analyze_repo, pack_directory_to_zip
 
     repo = tmp_path / "repo"
@@ -229,8 +234,9 @@ def test_pack_directory_to_zip_and_targz_repo_verified_input(tmp_path):
 
 
 def test_render_wipe_gif_is_animated_and_looping(tmp_path):
-    from cupbearer.annotator import render_wipe_gif
     from PIL import Image
+
+    from cupbearer.annotator import render_wipe_gif
 
     page = tmp_path / "page.png"; xray = tmp_path / "xray.png"; gif = tmp_path / "xray.gif"
     Image.new("RGB", (320, 180), "white").save(page)

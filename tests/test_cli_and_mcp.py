@@ -12,7 +12,7 @@ def run_module(module, args, input_text=None, cwd=None):
     env["PYTHONPATH"] = str(Path(__file__).parent.parent / "src")
     return subprocess.run(
         [sys.executable, "-m", module, *args],
-        input=input_text,
+        check=False, input=input_text,
         text=True,
         capture_output=True,
         env=env,
@@ -22,7 +22,7 @@ def run_module(module, args, input_text=None, cwd=None):
 
 
 def fixture_file(tmp_path, fixture_id):
-    fixture, filename, content = resolve_fixture(fixture_id)
+    _fixture, filename, content = resolve_fixture(fixture_id)
     path = tmp_path / filename
     path.write_bytes(content)
     return path

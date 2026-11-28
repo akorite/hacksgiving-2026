@@ -137,7 +137,7 @@ def _extract_repo(path: Path, root: Path) -> int:
     if path.is_dir():
         return _copy_directory(path, root, budget)
     magic = path.read_bytes()[:4]
-    if magic.startswith(b"PK\x03\x04") or magic.startswith(b"PK\x05\x06"):
+    if magic.startswith((b"PK\x03\x04", b"PK\x05\x06")):
         return _extract_zip(path, root, budget)
     if magic.startswith(b"\x1f\x8b") or tarfile.is_tarfile(path):
         return _extract_tar(path, root, budget)

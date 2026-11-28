@@ -99,7 +99,7 @@ async def call_tool(state: MCPState, name: str, arguments: dict) -> dict:
             await asyncio.to_thread(download)
             sanitized_path = str(cache)
         return result_payload(agent_verdict_response(inspection, sanitized_path).model_dump(mode="json", exclude_none=True))
-    except Exception as exc:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, httpx.HTTPError) as exc:
         return result_payload({"error": str(exc), "safe_to_use": False}, is_error=True)
 
 
@@ -145,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 request = json.loads(line)
                 response = handle_request(state, request)
-            except Exception as exc:
+            except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
                 response = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}
             if response is not None:
                 os.write(protocol_fd, json.dumps(response, separators=(",", ":")).encode() + b"\n")
