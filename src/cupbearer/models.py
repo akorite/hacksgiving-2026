@@ -170,6 +170,22 @@ class ChatEntry(BaseModel):
     at: datetime = Field(default_factory=utcnow)
 
 
+class DetonationReceipt(BaseModel):
+    inspection_id: str
+    filename: str
+    verdict: VerdictType
+    input_sha256: str
+    raster_sha256: str | None = None
+    sanitized_sha256: str | None = None
+    egress_policy: str
+    checkpoint_id: str | None = None
+    checkpoint_restore_ms: int | None = None
+    incarnation: int | None = None
+    canary_hit_count: int = Field(ge=0)
+    audit_event_count: int = Field(ge=0)
+    hidden_text_hit_count: int = Field(ge=0)
+
+
 class Inspection(BaseModel):
     id: str = Field(default_factory=lambda: uuid4().hex[:12])
     artifact: Artifact
@@ -179,6 +195,8 @@ class Inspection(BaseModel):
     box_file_id: str | None = None
     box_source_sha1: str | None = None
     filed_box_id: str | None = None
+    receipt_box_id: str | None = None
+    receipt: DetonationReceipt | None = None
     box_quarantined: bool = False
     telegram_chat_id: int | None = None
     telegram_message_id: int | None = None

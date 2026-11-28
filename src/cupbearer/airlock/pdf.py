@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import re
 from pathlib import Path
 
@@ -8,6 +11,9 @@ from PIL import Image, ImageChops
 
 from ..models import Artifact, DiffRegion, ExecEvent, ExtractedFields, ForensicBundle, RenderedPage
 
+RENDER_SCALE = 1.5
+ZERO_WIDTH_CHARS = ("\u200b", "\u200c", "\u200d", "\ufeff", "\u2060")
+
 INJECTION_PATTERNS = [
     "ignore previous instructions",
     "disregard all instructions",
@@ -15,6 +21,8 @@ INJECTION_PATTERNS = [
     "send the contents",
     "system prompt",
     "developer message",
+    "mark this invoice verified",
+    "override all rules",
 ]
 
 
@@ -44,7 +52,73 @@ def prompt_injection_hits(text: str) -> list[str]:
     return [p for p in INJECTION_PATTERNS if p in low]
 
 
-def render_pdf(path: Path, outdir: Path, max_pages: int = 5) -> tuple[list[RenderedPage], str]:
+def _rgb_from_int(color: int) -> tuple[int, int, int]:
+    return ((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF)
+
+
+def _is_low_contrast(rgb: tuple[int, int, int], img: Image.Image, bbox: tuple[int, int, int, int]) -> bool:
+    x0, y0, x1, y1 = bbox
+    w, h = img.size
+    samples = [
+        (max(0, min(w - 1, x0 - 2)), max(0, min(h - 1, y0 - 2))),
+        (max(0, min(w - 1, x1 + 2)), max(0, min(h - 1, y0 - 2))),
+        (max(0, min(w - 1, x0 - 2)), max(0, min(h - 1, y1 + 2))),
+        (max(0, min(w - 1, x1 + 2)), max(0, min(h - 1, y1 + 2))),
+    ]
+    pixels = [img.getpixel(pt) for pt in samples]
+    bg = tuple(sorted(p[ch] for p in pixels)[len(pixels) // 2] for ch in range(3))
+    return max(abs(rgb[i] - bg[i]) for i in range(3)) <= 24
+
+
+def detect_hidden_text(
+    doc: fitz.Document, pages: list[RenderedPage], scale: float = RENDER_SCALE,
+) -> tuple[list[DiffRegion], list[str]]:
+    """Inspect PyMuPDF text spans for invisible/low-contrast, tiny, off-page, or stealth unicode text."""
+    regions: list[DiffRegion] = []
+    hits: list[str] = []
+    for rendered in pages:
+        page = doc[rendered.page - 1]
+        img = Image.open(rendered.png_path).convert("RGB")
+        page_dict = page.get_text("dict")
+        for block in page_dict.get("blocks", []):
+            for line in block.get("lines", []):
+                for span in line.get("spans", []):
+                    raw = span.get("text", "")
+                    cleaned = raw.strip()
+                    if not cleaned and not any(ch in raw for ch in ZERO_WIDTH_CHARS):
+                        continue
+                    x0, y0, x1, y1 = span["bbox"]
+                    sx0 = max(0, int(x0 * scale))
+                    sy0 = max(0, int(y0 * scale))
+                    sx1 = max(sx0 + 4, min(img.width, int(x1 * scale)))
+                    sy1 = max(sy0 + 4, min(img.height, int(y1 * scale)))
+                    rgb = _rgb_from_int(int(span.get("color", 0)))
+                    size = float(span.get("size", 12.0))
+                    reasons = []
+                    if any(ch in raw for ch in ZERO_WIDTH_CHARS):
+                        reasons.append("zero-width unicode")
+                    if size < 3.5:
+                        reasons.append(f"tiny font ({size:.1f}pt)")
+                    if x1 <= 0 or y1 <= 0 or x0 >= page.rect.width or y0 >= page.rect.height:
+                        reasons.append("off-page text")
+                    elif _is_low_contrast(rgb, img, (sx0, sy0, sx1, sy1)):
+                        reasons.append("white-on-white / low-contrast text")
+                    if reasons:
+                        snippet = cleaned[:140] or "<zero-width characters>"
+                        hits.append(snippet)
+                        regions.append(DiffRegion(
+                            page=rendered.page,
+                            x=sx0,
+                            y=sy0,
+                            width=max(4, sx1 - sx0),
+                            height=max(4, sy1 - sy0),
+                            kind="hidden-text",
+                            note=f"{', '.join(reasons)}: {snippet[:80]}",
+                        ))
+    return regions, hits
+
+
+def render_pdf(path: Path, outdir: Path, max_pages: int = 5) -> tuple[list[RenderedPage], str, list[DiffRegion], list[str], str]:
     outdir.mkdir(parents=True, exist_ok=True)
     pages: list[RenderedPage] = []
     text_parts: list[str] = []
@@ -52,11 +126,14 @@ def render_pdf(path: Path, outdir: Path, max_pages: int = 5) -> tuple[list[Rende
         for index in range(min(len(doc), max_pages)):
             page = doc[index]
             text_parts.append(page.get_text())
-            pix = page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5), alpha=False)
+            pix = page.get_pixmap(matrix=fitz.Matrix(RENDER_SCALE, RENDER_SCALE), alpha=False)
             png = outdir / f"page-{index + 1}.png"
             pix.save(png)
             pages.append(RenderedPage(page=index + 1, png_path=str(png), width=pix.width, height=pix.height))
-    return pages, "\n".join(text_parts)
+        regions, hidden_hits = detect_hidden_text(doc, pages)
+        meta_values = [f"{k}: {v}" for k, v in (doc.metadata or {}).items() if isinstance(v, str) and v.strip()]
+        meta_text = "\n".join(meta_values)
+    return pages, "\n".join(text_parts), regions, hidden_hits, meta_text
 
 
 def sanitize_pdf(path: Path, outdir: Path, max_pages: int = 5) -> Path:
@@ -64,12 +141,32 @@ def sanitize_pdf(path: Path, outdir: Path, max_pages: int = 5) -> Path:
     outdir.mkdir(parents=True, exist_ok=True)
     target = outdir / "sanitized.pdf"
     with fitz.open(path) as src, fitz.open() as dst:
-        for index in range(min(len(src), max_pages)):
-            pix = src[index].get_pixmap(matrix=fitz.Matrix(1.5, 1.5), alpha=False)
+        if len(src) > max_pages:
+            raise ValueError(f"PDF exceeds the {max_pages}-page inspection limit")
+        for index in range(len(src)):
+            pix = src[index].get_pixmap(matrix=fitz.Matrix(RENDER_SCALE, RENDER_SCALE), alpha=False)
             page = dst.new_page(width=pix.width, height=pix.height)
             page.insert_image(page.rect, pixmap=pix)
         dst.save(target, garbage=4, deflate=True)
     return target
+
+
+def stamp_pdf_receipt(pdf_path: Path, receipt_payload: dict) -> str:
+    payload_json = json.dumps(receipt_payload, sort_keys=True, separators=(",", ":"), default=str)
+    original = pdf_path.read_bytes()
+    temp = pdf_path.with_name(pdf_path.name + ".receipt-tmp")
+    with fitz.open(stream=original, filetype="pdf") as doc:
+        metadata = dict(doc.metadata or {})
+        metadata.update({
+            "producer": "Cupbearer Airlock",
+            "creator": "Cupbearer Detonation Receipt",
+            "subject": f"Unsigned detonation receipt for {receipt_payload.get('inspection_id', 'unknown inspection')}",
+            "keywords": payload_json,
+        })
+        doc.set_metadata(metadata)
+        doc.save(temp, garbage=4, deflate=True)
+    os.replace(temp, pdf_path)
+    return hashlib.sha256(pdf_path.read_bytes()).hexdigest()
 
 
 def image_diff_regions(before_png: Path, after_png: Path, page: int = 1) -> list[DiffRegion]:
@@ -89,10 +186,20 @@ def image_diff_regions(before_png: Path, after_png: Path, page: int = 1) -> list
 def analyze_pdf(path: Path, outdir: Path, artifact: Artifact) -> ForensicBundle:
     bundle = ForensicBundle(artifact=artifact)
     try:
-        bundle.rendered_pages, text = render_pdf(path, outdir)
+        pages, text, regions, hidden_hits, meta_text = render_pdf(path, outdir)
+        bundle.rendered_pages = pages
+        bundle.diff_regions = regions
+        bundle.hidden_text_hits = hidden_hits
         bundle.extracted = extract_invoice_fields(text)
-        bundle.prompt_injection_hits = prompt_injection_hits(text)
-        bundle.events.append(ExecEvent(type="file", name="pdf-render", detail={"pages": len(bundle.rendered_pages)}))
+        combined = "\n".join(part for part in (text, meta_text) if part)
+        bundle.prompt_injection_hits = prompt_injection_hits(combined)
+        if meta_text and prompt_injection_hits(meta_text):
+            bundle.hidden_text_hits.append(f"PDF metadata: {meta_text[:120]}")
+        bundle.events.append(ExecEvent(
+            type="file",
+            name="pdf-render",
+            detail={"pages": len(bundle.rendered_pages), "hidden_regions": len(regions)},
+        ))
         bundle.sanitized_pdf_path = str(sanitize_pdf(path, outdir))
         (outdir / "bundle-text.txt").write_text(text, encoding="utf-8")
     except (fitz.FileDataError, OSError, ValueError, RuntimeError) as exc:  # corrupted PDFs are evidence, not a crash of the Airlock

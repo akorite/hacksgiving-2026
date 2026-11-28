@@ -9,6 +9,7 @@ from pathlib import Path
 
 import httpx
 
+from .airlock.pdf import stamp_pdf_receipt
 from .annotator import annotate_xray
 from .canaries import strip_canary_nonces
 from .connectors.llm_client import LLMError
@@ -17,6 +18,7 @@ from .models import (
     ArtifactKind,
     ArtifactSource,
     ChatEntry,
+    DetonationReceipt,
     Inspection,
     InspectionStatus,
     TrustBaseline,
@@ -109,6 +111,32 @@ class InspectionPipeline:
             )
             inspection.annotated_png_path = str(annotate_xray(bundle, verdict.verdict, outdir / "xray.png"))
             inspection.sanitized_pdf_path = bundle.sanitized_pdf_path
+            receipt_payload = {
+                "inspection_id": inspection.id,
+                "filename": artifact.filename[:160],
+                "verdict": verdict.verdict.value,
+                "input_sha256": artifact.sha256,
+                "raster_sha256": None,
+                "sanitized_sha256": None,
+                "egress_policy": bundle.egress_policy,
+                "checkpoint_id": bundle.checkpoint_id,
+                "checkpoint_restore_ms": bundle.checkpoint_restore_ms,
+                "incarnation": bundle.incarnation,
+                "canary_hit_count": len(bundle.canary_hits),
+                "audit_event_count": sum(1 for event in bundle.events if event.type == "audit"),
+                "hidden_text_hit_count": len(bundle.hidden_text_hits),
+            }
+            if inspection.sanitized_pdf_path and Path(inspection.sanitized_pdf_path).is_file():
+                sanitized_path = Path(inspection.sanitized_pdf_path)
+                receipt_payload["raster_sha256"] = sha256_bytes(sanitized_path.read_bytes())
+                receipt_payload["sanitized_sha256"] = await asyncio.to_thread(
+                    stamp_pdf_receipt, sanitized_path, receipt_payload,
+                )
+            inspection.receipt = DetonationReceipt(**receipt_payload)
+            outdir.mkdir(parents=True, exist_ok=True)
+            (outdir / "receipt.json").write_text(
+                inspection.receipt.model_dump_json(indent=2), encoding="utf-8",
+            )
         except (Exception, asyncio.CancelledError):
             inspection.status = InspectionStatus.FAILED
             self._save(inspection)
@@ -206,7 +234,7 @@ class InspectionPipeline:
             inspection = self.require(inspection_id)
             if inspection.status == InspectionStatus.DISCARDED:
                 return inspection
-            if inspection.filed_box_id:
+            if inspection.filed_box_id or inspection.receipt_box_id:
                 raise ValueError("inspection already has a copy in the Verified Vault")
             if inspection.box_file_id and self.box and not inspection.box_quarantined:
                 raise ValueError("only quarantined Box files can be discarded")
@@ -252,30 +280,36 @@ class InspectionPipeline:
     async def _file_copy(self, inspection: Inspection, *, manual: bool) -> None:
         if not self.verified_folder_id:
             raise RuntimeError("Box verified folder is required")
-        if not inspection.filed_box_id:
-            if inspection.sanitized_pdf_path:
-                # Pre-fix records may contain expired local paths or remote filesystem paths.
-                expected = self.artifacts_dir / inspection.id / "sanitized.pdf"
-                if Path(inspection.sanitized_pdf_path) != expected or not expected.is_file():
-                    raise ValueError("sanitized PDF is unavailable. Inspect the original again")
-                content = expected.read_bytes()
-                name = f"cupbearer-{inspection.id}-sanitized.pdf"
-            else:
-                if inspection.artifact.kind == ArtifactKind.PDF:
-                    raise ValueError("sanitized PDF is unavailable. Inspect the original again")
-                content = json.dumps({
-                    "inspection_id": inspection.id,
-                    "sha256": inspection.artifact.sha256,
-                    "verdict": inspection.verdict.verdict.value,
-                }).encode()
-                name = f"cupbearer-{inspection.id}-certificate.json"
-            result = await self.box.upload_file(self.verified_folder_id, name, content)
+        tags = ["cupbearer:verified", "cupbearer:manual" if manual else "cupbearer:safe"]
+        description = f"Cupbearer inspection {inspection.id}. SHA-256 of original: {inspection.artifact.sha256}"
+        if inspection.artifact.kind == ArtifactKind.PDF and not inspection.filed_box_id:
+            # Pre-fix records may contain expired local paths or remote filesystem paths.
+            expected = self.artifacts_dir / inspection.id / "sanitized.pdf"
+            if not inspection.sanitized_pdf_path or Path(inspection.sanitized_pdf_path) != expected or not expected.is_file():
+                raise ValueError("sanitized PDF is unavailable. Inspect the original again")
+            result = await self.box.upload_file(
+                self.verified_folder_id,
+                f"cupbearer-{inspection.id}-sanitized.pdf",
+                expected.read_bytes(),
+            )
             inspection.filed_box_id = result["entries"][0]["id"]
             self._save(inspection)
-        await self.box.update_file(
-            inspection.filed_box_id, tags=["cupbearer:verified", "cupbearer:manual" if manual else "cupbearer:safe"],
-            description=f"Cupbearer inspection {inspection.id}. SHA-256 of original: {inspection.artifact.sha256}",
-        )
+        receipt_path = self.artifacts_dir / inspection.id / "receipt.json"
+        if not receipt_path.is_file() and inspection.receipt:
+            receipt_path.parent.mkdir(parents=True, exist_ok=True)
+            receipt_path.write_text(inspection.receipt.model_dump_json(indent=2), encoding="utf-8")
+        if not inspection.receipt_box_id:
+            if not receipt_path.is_file():
+                raise ValueError("detonation receipt is unavailable. Inspect the original again")
+            result = await self.box.upload_file(
+                self.verified_folder_id,
+                f"cupbearer-{inspection.id}-receipt.json",
+                receipt_path.read_bytes(),
+            )
+            inspection.receipt_box_id = result["entries"][0]["id"]
+            self._save(inspection)
+        for file_id in {inspection.filed_box_id, inspection.receipt_box_id} - {None}:
+            await self.box.update_file(file_id, tags=tags, description=description)
 
     async def _record_baseline(self, inspection: Inspection) -> None:
         if not self.pinecone or not inspection.bundle or not inspection.verdict:

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import fitz
@@ -162,18 +163,26 @@ async def test_box_sync_holds_originals_files_sanitized_pdfs_and_notifies(tmp_pa
     assert s.get(verified_id).status.value == "verified"
     assert s.get(held_id).status.value == "held"
     assert box.moves == {"1": "hold", "2": "hold"}
-    assert len(box.uploads) == 1 and box.uploads[0][0] == "vault"
+    assert len(box.uploads) == 2
+    assert box.uploads[0][0] == "vault" and box.uploads[0][1].endswith("-sanitized.pdf")
+    assert box.uploads[1][1].endswith("-receipt.json")
     assert box.uploads[0][2] != box.originals["1"]
+    import hashlib
+    receipt = json.loads(box.uploads[1][2])
+    assert receipt["sanitized_sha256"] == hashlib.sha256(box.uploads[0][2]).hexdigest()
+    assert receipt["raster_sha256"] != receipt["sanitized_sha256"]
+    assert receipt["canary_hit_count"] == 0
     assert sorted(notices) == sorted([verified_id, held_id])
     assert await watcher.sync_now() == [] and len(notices) == 2
 
     approved = await pipe.approve(held_id)
     assert approved.status.value == "verified" and approved.filed_box_id
-    assert len(box.uploads) == 2 and box.uploads[1][2] != box.originals["2"]
-    with fitz.open(stream=box.uploads[1][2], filetype="pdf") as sanitized:
+    assert len(box.uploads) == 4 and box.uploads[2][2] != box.originals["2"]
+    assert box.uploads[2][1].endswith("-sanitized.pdf") and box.uploads[3][1].endswith("-receipt.json")
+    with fitz.open(stream=box.uploads[2][2], filetype="pdf") as sanitized:
         assert sanitized[0].get_text() == ""
     await pipe.approve(held_id)
-    assert len(box.uploads) == 2
+    assert len(box.uploads) == 4
     s.close()
 
 
@@ -247,4 +256,30 @@ async def test_malicious_nonreplay_auto_immunizes_with_stripped_canaries(tmp_pat
     upsert_count = len(pc.upserts)
     await pipe.discard(item.id)
     assert len(pc.upserts) == upsert_count
+    s.close()
+
+
+@pytest.mark.asyncio
+async def test_box_file_copy_retries_only_missing_receipt(tmp_path):
+    class Box:
+        def __init__(self): self.uploads=[]; self.fail_receipt=True
+        async def upload_file(self, folder_id, filename, content):
+            if self.fail_receipt and filename.endswith("-receipt.json"):
+                self.fail_receipt = False
+                raise RuntimeError("box receipt upload failed")
+            self.uploads.append(filename)
+            return {"entries": [{"id": f"box-{len(self.uploads)}"}]}
+        async def update_file(self, file_id, **changes): pass
+    s = store(tmp_path)
+    box = Box()
+    pipe = InspectionPipeline(s, LocalAirlockClient(), box=box, artifacts_dir=tmp_path / "artifacts", verified_folder_id="vault")
+    with fitz.open() as document:
+        document.new_page().insert_text((72, 72), "A plain note")
+        content = document.tobytes()
+    item = await pipe.inspect_bytes(content, "note.pdf", ArtifactKind.PDF, ArtifactSource.CLI, "original")
+    with pytest.raises(RuntimeError, match="receipt upload failed"):
+        await pipe._file_copy(item, manual=False)
+    assert box.uploads == [f"cupbearer-{item.id}-sanitized.pdf"]
+    await pipe._file_copy(item, manual=False)
+    assert box.uploads == [f"cupbearer-{item.id}-sanitized.pdf", f"cupbearer-{item.id}-receipt.json"]
     s.close()
