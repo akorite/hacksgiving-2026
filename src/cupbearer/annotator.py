@@ -40,7 +40,6 @@ def _render_evidence_card(bundle: ForensicBundle, verdict: VerdictType) -> Image
     font = ImageFont.load_default()
     color = COLORS[verdict]
 
-    # Top verdict bar and hairline border
     draw.rectangle((0, 0, img.width - 1, img.height - 1), outline=color, width=6)
     draw.rectangle((6, 6, img.width - 7, 64), fill=SURFACE)
     draw.line((6, 64, img.width - 7, 64), fill=ACCENT_BRASS, width=2)

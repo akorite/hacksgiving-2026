@@ -306,7 +306,6 @@ class InspectionPipeline:
         tags = ["cupbearer:verified", "cupbearer:manual" if manual else "cupbearer:safe"]
         description = f"Cupbearer inspection {inspection.id}. SHA-256 of original: {inspection.artifact.sha256}"
         if inspection.artifact.kind == ArtifactKind.PDF and not inspection.filed_box_id:
-            # Pre-fix records may contain expired local paths or remote filesystem paths.
             expected = self.artifacts_dir / inspection.id / "sanitized.pdf"
             if not inspection.sanitized_pdf_path or Path(inspection.sanitized_pdf_path) != expected or not expected.is_file():
                 raise ValueError("sanitized PDF is unavailable. Inspect the original again")

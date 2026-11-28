@@ -158,7 +158,6 @@ class Store:
 
     @contextmanager
     def airlock_guard(self):
-        # Use a separate SQLite file so the lock never blocks ordinary inspection writes.
         db = sqlite3.connect(self.airlock_lock_path, timeout=0)
         try:
             db.execute("begin immediate")
