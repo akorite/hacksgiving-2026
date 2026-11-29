@@ -6,6 +6,7 @@ import re
 import socket
 import threading
 from contextlib import contextmanager
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -31,6 +32,50 @@ JAVASCRIPT_URL_RE = re.compile(
     r"(?:href|src|action|formaction)\s*=\s*[\"']?\s*j\s*a\s*v\s*a\s*s\s*c\s*r\s*i\s*p\s*t\s*:",
     re.IGNORECASE,
 )
+
+
+class StaticHTMLEvidenceParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.partial = False
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        local = tag.rsplit(":", 1)[-1]
+        if ":" in tag or local in {
+            "script", "iframe", "frame", "object", "embed", "applet", "style", "link",
+            "img", "picture", "source", "video", "audio", "track", "input", "svg",
+            "canvas", "math", "template", "details", "dialog", "noscript",
+        }:
+            self.partial = True
+        for raw_name, raw_value in attrs:
+            name = raw_name.lower()
+            value = raw_value or ""
+            if name.startswith("on") or name in {"style", "src", "background", "poster", "hidden"}:
+                self.partial = True
+            if local == "meta" and name == "http-equiv" and value.strip().lower() == "refresh":
+                self.partial = True
+            if name in {"href", "src", "action", "formaction"}:
+                compact = "".join(ch for ch in value.lower() if ord(ch) > 32)
+                if compact.startswith("javascript:"):
+                    self.partial = True
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+
+def parse_static_html(body: str) -> tuple[str, bool]:
+    parser = StaticHTMLEvidenceParser()
+    try:
+        parser.feed(body)
+        parser.close()
+    except (ValueError, AssertionError):
+        return "", True
+    return "".join(parser.parts), parser.partial
 
 
 def needs_partial_html_coverage(body: str) -> bool:
@@ -211,13 +256,9 @@ def analyze_link(
                 analysis_body = html.unescape(body)
                 bundle.extracted.raw_text_excerpt = analysis_body[:4000]
                 bundle.hidden_text_hits = extract_hidden_html(analysis_body)
-                text_with_word_boundaries = re.sub(r"<[^>]+>", " ", analysis_body)
-                text_with_joined_inline_words = re.sub(r"<[^>]+>", "", analysis_body)
-                bundle.prompt_injection_hits = sorted(set(
-                    prompt_injection_hits(text_with_word_boundaries)
-                    + prompt_injection_hits(text_with_joined_inline_words)
-                ))
-                if needs_partial_html_coverage(analysis_body) or response.headers.get("refresh"):
+                visible_text, html_partial = parse_static_html(analysis_body)
+                bundle.prompt_injection_hits = prompt_injection_hits(visible_text)
+                if html_partial or needs_partial_html_coverage(analysis_body) or response.headers.get("refresh"):
                     bundle.partial_coverage = True
                     bundle.events.append(ExecEvent(type="audit", name="active-html", detail={"coverage": "partial"}))
                 bundle.network = NetworkActivity(attempted=True, hosts=[urlparse(u).hostname or "" for u in chain], blocked_hosts=[])

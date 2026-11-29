@@ -26,10 +26,18 @@ class Store:
             create table if not exists airlock_state(id integer primary key check(id=1), state text not null);
             create table if not exists airlock_identity(id integer primary key check(id=1), baseline text not null);
             create table if not exists airlock_metrics(id integer primary key check(id=1), incarnations integer not null default 0);
-            create table if not exists trust_baseline_claims(vendor_key text primary key, inspection_id text not null, created_at text not null default current_timestamp);
+            create table if not exists trust_baseline_claims(vendor_key text primary key, inspection_id text not null, trust_payload text not null default '', committed integer not null default 0, created_at text not null default current_timestamp);
             insert or ignore into airlock_state(id,state) values(1,'clean');
             insert or ignore into airlock_metrics(id,incarnations) values(1,0);
             """)
+            self.db.commit()
+            columns = {
+                row[1] for row in self.db.execute("pragma table_info(trust_baseline_claims)").fetchall()
+            }
+            if "trust_payload" not in columns:
+                self.db.execute("alter table trust_baseline_claims add column trust_payload text not null default ''")
+            if "committed" not in columns:
+                self.db.execute("alter table trust_baseline_claims add column committed integer not null default 0")
             self.db.commit()
 
     def save(self, inspection: Inspection) -> Inspection:
@@ -166,17 +174,25 @@ class Store:
         finally:
             db.close()
 
-    def has_trust_baseline_claim(self, vendor_key: str) -> bool:
+    def trust_baseline_claim(self, vendor_key: str) -> tuple[str, bool] | None:
         with self.lock:
-            return self.db.execute(
-                "select 1 from trust_baseline_claims where vendor_key=?", (vendor_key,),
-            ).fetchone() is not None
+            row = self.db.execute(
+                "select trust_payload, committed from trust_baseline_claims where vendor_key=?", (vendor_key,),
+            ).fetchone()
+        return (row["trust_payload"], bool(row["committed"])) if row else None
 
-    def mark_trust_baseline_claim(self, vendor_key: str, inspection_id: str) -> None:
+    def mark_trust_baseline_claim(self, vendor_key: str, inspection_id: str, trust_payload: str) -> None:
         with self.lock:
             self.db.execute(
-                "insert or ignore into trust_baseline_claims(vendor_key,inspection_id) values(?,?)",
-                (vendor_key, inspection_id),
+                "insert or ignore into trust_baseline_claims(vendor_key,inspection_id,trust_payload) values(?,?,?)",
+                (vendor_key, inspection_id, trust_payload),
+            )
+            self.db.commit()
+
+    def mark_trust_baseline_committed(self, vendor_key: str) -> None:
+        with self.lock:
+            self.db.execute(
+                "update trust_baseline_claims set committed=1 where vendor_key=?", (vendor_key,),
             )
             self.db.commit()
 

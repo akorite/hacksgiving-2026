@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
@@ -340,31 +341,44 @@ class InspectionPipeline:
             return
         fields = inspection.bundle.extracted
         domain = payment_domain(fields.payment_url)
-        if not fields.vendor_name or not (domain or (fields.bank_account and fields.routing_number)):
+        has_verifiable_fingerprint = bool((fields.bank_account and fields.routing_number) or fields.iban)
+        if not fields.vendor_name or not has_verifiable_fingerprint:
             return
         key = sha256_bytes(normalize_vendor(fields.vendor_name).encode())
-        if self.store.has_trust_baseline_claim(key):
-            return
-        if inspection.verdict.verdict == VerdictType.INCONCLUSIVE:
-            if inspection.bundle.error or inspection.bundle.timed_out or inspection.verdict.llm_degraded:
+        trust_payload = json.dumps({
+            "vendor_name": fields.vendor_name,
+            "sender_email": fields.sender_email,
+            "bank_account": fields.bank_account,
+            "routing_number": fields.routing_number,
+            "iban": fields.iban,
+            "payment_domain": domain,
+        }, sort_keys=True, separators=(",", ":"))
+        claim = self.store.trust_baseline_claim(key)
+        if claim is not None:
+            claimed_payload, committed = claim
+            if claimed_payload != trust_payload or committed:
                 return
+        if inspection.bundle.error or inspection.bundle.timed_out or inspection.verdict.llm_degraded:
+            return
+        if claim is None:
             try:
                 if await self.trust_baseline_for(fields.vendor_name, strict=True):
                     return
             except (httpx.HTTPError, RuntimeError, ValueError, KeyError, TypeError):
                 logger.warning("Could not check existing trust baseline for inspection %s", inspection.id)
                 return
+            self.store.mark_trust_baseline_claim(key, inspection.id, trust_payload)
         baseline = TrustBaseline(
             vendor_name=fields.vendor_name, sender_email=fields.sender_email,
             bank_account=fields.bank_account, routing_number=fields.routing_number,
             iban=fields.iban, payment_domain=domain, source_file_id=inspection.filed_box_id,
         )
-        self.store.mark_trust_baseline_claim(key, inspection.id)
         try:
             await self.pinecone.upsert_record(
                 "trust-baseline", key, fields.vendor_name,
                 baseline.model_dump(mode="json", exclude_none=True, exclude={"created_at"}),
             )
+            self.store.mark_trust_baseline_committed(key)
         except httpx.HTTPError:
             logger.warning("Could not record trust baseline for inspection %s", inspection.id)
 
