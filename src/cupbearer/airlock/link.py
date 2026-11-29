@@ -23,7 +23,7 @@ HIDDEN_HTML_RE = re.compile(
 HTML_COMMENT_RE = re.compile(r"<!--(.*?)-->", re.DOTALL)
 UNANALYZED_HTML_RE = re.compile(
     r"<(?:script|iframe|frame|object|embed|applet|style|link|img|picture|source|video|audio|track|input|svg|canvas|math)\b"
-    r"|[\/\s]on[a-z0-9_-]+\s*=|[\/\s]style\s*=|[\/\s](?:src|background|poster)\s*=",
+    r"|[\/\s\"']on[a-z0-9_-]+\s*=|[\/\s\"']style\s*=|[\/\s\"'](?:src|background|poster)\s*=",
     re.IGNORECASE,
 )
 META_REFRESH_RE = re.compile(r"<meta[^>]+http-equiv\s*=\s*[\"']?refresh", re.IGNORECASE)
@@ -203,7 +203,8 @@ def analyze_link(
                     if len(content) > 200000:
                         bundle.partial_coverage = True
                         del content[200000:]
-                    body = content.decode(response.encoding or "utf-8", errors="replace")
+                    encoding = "utf-16" if content.startswith((bytes([255, 254]), bytes([254, 255]))) else (response.encoding or "utf-8")
+                    body = content.decode(encoding, errors="replace")
                 if response.status_code < 200 or response.status_code >= 400:
                     bundle.error = f"http-status-{response.status_code}"
                 bundle.events.append(ExecEvent(type="network", name="link-capture", detail={"status": response.status_code, "chain": chain, "content_type": ctype}))

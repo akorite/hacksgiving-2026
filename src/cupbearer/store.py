@@ -26,6 +26,7 @@ class Store:
             create table if not exists airlock_state(id integer primary key check(id=1), state text not null);
             create table if not exists airlock_identity(id integer primary key check(id=1), baseline text not null);
             create table if not exists airlock_metrics(id integer primary key check(id=1), incarnations integer not null default 0);
+            create table if not exists trust_baseline_claims(vendor_key text primary key, inspection_id text not null, created_at text not null default current_timestamp);
             insert or ignore into airlock_state(id,state) values(1,'clean');
             insert or ignore into airlock_metrics(id,incarnations) values(1,0);
             """)
@@ -164,6 +165,20 @@ class Store:
             yield
         finally:
             db.close()
+
+    def has_trust_baseline_claim(self, vendor_key: str) -> bool:
+        with self.lock:
+            return self.db.execute(
+                "select 1 from trust_baseline_claims where vendor_key=?", (vendor_key,),
+            ).fetchone() is not None
+
+    def mark_trust_baseline_claim(self, vendor_key: str, inspection_id: str) -> None:
+        with self.lock:
+            self.db.execute(
+                "insert or ignore into trust_baseline_claims(vendor_key,inspection_id) values(?,?)",
+                (vendor_key, inspection_id),
+            )
+            self.db.commit()
 
     def close(self) -> None:
         with self.lock:

@@ -97,8 +97,8 @@ def detect_hidden_text(
                     reasons = []
                     if any(ch in raw for ch in ZERO_WIDTH_CHARS):
                         reasons.append("zero-width unicode")
-                    if float(span.get("alpha", 1)) <= 0:
-                        reasons.append("invisible render-mode text")
+                    if float(span.get("alpha", 255)) < 32:
+                        reasons.append("invisible or low-opacity render-mode text")
                     if size < 3.5:
                         reasons.append(f"tiny font ({size:.1f}pt)")
                     if x1 <= 0 or y1 <= 0 or x0 >= page.rect.width or y0 >= page.rect.height:

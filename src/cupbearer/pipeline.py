@@ -342,6 +342,9 @@ class InspectionPipeline:
         domain = payment_domain(fields.payment_url)
         if not fields.vendor_name or not (domain or (fields.bank_account and fields.routing_number)):
             return
+        key = sha256_bytes(normalize_vendor(fields.vendor_name).encode())
+        if self.store.has_trust_baseline_claim(key):
+            return
         if inspection.verdict.verdict == VerdictType.INCONCLUSIVE:
             if inspection.bundle.error or inspection.bundle.timed_out or inspection.verdict.llm_degraded:
                 return
@@ -356,12 +359,12 @@ class InspectionPipeline:
             bank_account=fields.bank_account, routing_number=fields.routing_number,
             iban=fields.iban, payment_domain=domain, source_file_id=inspection.filed_box_id,
         )
-        key = sha256_bytes(normalize_vendor(fields.vendor_name).encode())
         try:
             await self.pinecone.upsert_record(
                 "trust-baseline", key, fields.vendor_name,
                 baseline.model_dump(mode="json", exclude_none=True, exclude={"created_at"}),
             )
+            self.store.mark_trust_baseline_claim(key, inspection.id)
         except httpx.HTTPError:
             logger.warning("Could not record trust baseline for inspection %s", inspection.id)
 

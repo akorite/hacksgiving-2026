@@ -454,3 +454,56 @@ def test_refresh_header_and_background_resource_make_link_coverage_partial(monke
 
     background = run_link_with_response(monkeypatch, tmp_path / "background", LinkResponse(b'<body background="https://example.com/i.png">x</body>', "text/html"))
     assert background.partial_coverage is True
+
+
+def test_low_positive_alpha_pdf_text_is_hidden(tmp_path):
+    import fitz
+
+    from cupbearer.airlock.pdf import analyze_pdf
+    pdf = tmp_path / "alpha.pdf"
+    with fitz.open() as doc:
+        doc.new_page().insert_text((72, 72), "Vendor: Acme Parts", fontsize=12, fill_opacity=1 / 255)
+        pdf.write_bytes(doc.tobytes())
+    data = pdf.read_bytes()
+    artifact = Artifact(kind=ArtifactKind.PDF, source=ArtifactSource.CLI, filename="alpha.pdf", sha256="f" * 64, size_bytes=len(data))
+    bundle = analyze_pdf(pdf, tmp_path / "alpha-out", artifact)
+    assert bundle.hidden_text_hits
+
+
+def test_quote_glued_event_handler_makes_link_coverage_partial(monkeypatch, tmp_path):
+    bundle = run_link_with_response(monkeypatch, tmp_path / "glued", LinkResponse(b'<body x="1"onload="fetch(1)">static</body>', "text/html"))
+    assert bundle.partial_coverage is True
+
+
+def test_utf16_bom_html_is_decoded_before_static_analysis(monkeypatch, tmp_path):
+    body = "\ufeff<script>alert(1)</script>".encode("utf-16le")
+    bundle = run_link_with_response(monkeypatch, tmp_path / "utf16", LinkResponse(body, "text/html"))
+    assert bundle.partial_coverage is True
+
+
+@pytest.mark.asyncio
+async def test_trust_baseline_write_claim_survives_pinecone_search_lag(tmp_path):
+    from cupbearer.connectors.airlock_client import LocalAirlockClient
+    from cupbearer.models import ForensicBundle, Inspection, Verdict, VerdictType
+    from cupbearer.pipeline import InspectionPipeline
+    from cupbearer.store import Store
+
+    class Pinecone:
+        def __init__(self): self.upserts = []
+        async def search(self, namespace, query, top_k=5): return []
+        async def upsert_record(self, *args): self.upserts.append(args)
+
+    pc = Pinecone()
+    s = Store(tmp_path / "db.sqlite")
+    pipe = InspectionPipeline(s, LocalAirlockClient(timeout=1), pinecone=pc, artifacts_dir=tmp_path / "artifacts")
+    artifact = Artifact(kind=ArtifactKind.PDF, source=ArtifactSource.BOX, filename="invoice.pdf", sha256="a" * 64, size_bytes=1)
+    bundle = ForensicBundle(artifact=artifact)
+    bundle.extracted.vendor_name = "Acme Parts"
+    bundle.extracted.payment_url = "https://pay.example/invoice"
+    item = Inspection(artifact=artifact, bundle=bundle, verdict=Verdict(verdict=VerdictType.INCONCLUSIVE, confidence=0.4))
+    await pipe._record_baseline(item)
+    second = item.model_copy(deep=True)
+    second.id = "second-inspection"
+    await pipe._record_baseline(second)
+    assert len(pc.upserts) == 1
+    s.close()

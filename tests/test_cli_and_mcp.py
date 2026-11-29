@@ -139,3 +139,38 @@ def test_remote_forwarding_uses_bearer_no_redirects_and_downloads_pdf(tmp_path, 
     assert calls[1][4]["Authorization"] == "Bearer scoped-token"
     assert calls[1][2]["source"] == "cli"
     assert out.read_bytes() == b"%PDF-1"
+
+
+def test_remote_sanitized_cache_path_cannot_escape_mcp_workdir(tmp_path, monkeypatch):
+    import asyncio
+
+    from cupbearer.mcp import MCPState, call_tool
+    from cupbearer.models import AgentVerdictResponse
+
+    async def fake_taste(self, content, filename, kind):
+        return AgentVerdictResponse(inspection_id=r"..\escape", artifact_kind="pdf", verdict="VERIFIED", safe_to_use=True)
+
+    class Response:
+        status_code = 200
+        is_redirect = False
+        content = b"%PDF-test"
+    class Client:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def get(self, *args, **kwargs): return Response()
+
+    monkeypatch.setattr("cupbearer.mcp.httpx.Client", Client)
+    monkeypatch.setattr(MCPState, "taste", fake_taste)
+    state = MCPState("https://butler.example", unsafe=False)
+    try:
+        pdf = tmp_path / "invoice.pdf"
+        pdf.write_bytes(b"%PDF-input")
+        result = asyncio.run(call_tool(state, "taste_file", {"path": str(pdf)}))
+        assert result["isError"] is False
+        assert not (state.work.parent / "escape-sanitized.pdf").exists()
+        for path in state.work.iterdir():
+            if path.name.endswith("sanitized.pdf"):
+                assert path.resolve().is_relative_to(state.work.resolve())
+    finally:
+        state.close()

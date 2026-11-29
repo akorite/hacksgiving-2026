@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import sys
@@ -98,7 +99,7 @@ async def call_tool(state: MCPState, name: str, arguments: dict) -> dict:
         response = await state.taste(content, filename, kind)
         sanitized_path = None
         if state.remote and response.verdict.value == "VERIFIED" and kind == ArtifactKind.PDF:
-            cache = state.work / f"{response.inspection_id}-sanitized.pdf"
+            cache = state.work / f"{hashlib.sha256(response.inspection_id.encode()).hexdigest()}-sanitized.pdf"
             def download():
                 with httpx.Client(follow_redirects=False, timeout=30) as client:
                     r = client.get(f"{state.remote}/api/inspections/{response.inspection_id}/sanitized.pdf", headers=auth_headers())
