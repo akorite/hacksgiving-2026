@@ -48,7 +48,7 @@ def extract_invoice_fields(text: str) -> ExtractedFields:
 
 
 def prompt_injection_hits(text: str) -> list[str]:
-    low = text.lower()
+    low = " ".join(text.lower().split())
     return [p for p in INJECTION_PATTERNS if p in low]
 
 
@@ -68,6 +68,27 @@ def _is_low_contrast(rgb: tuple[int, int, int], img: Image.Image, bbox: tuple[in
     pixels = [img.getpixel(pt) for pt in samples]
     bg = tuple(sorted(p[ch] for p in pixels)[len(pixels) // 2] for ch in range(3))
     return max(abs(rgb[i] - bg[i]) for i in range(3)) <= 24
+
+
+def _has_rendered_ink(img: Image.Image, bbox: tuple[int, int, int, int]) -> bool:
+    x0, y0, x1, y1 = bbox
+    w, h = img.size
+    corners = [
+        img.getpixel((max(0, min(w - 1, x0 - 2)), max(0, min(h - 1, y0 - 2)))),
+        img.getpixel((max(0, min(w - 1, x1 + 2)), max(0, min(h - 1, y0 - 2)))),
+        img.getpixel((max(0, min(w - 1, x0 - 2)), max(0, min(h - 1, y1 + 2)))),
+        img.getpixel((max(0, min(w - 1, x1 + 2)), max(0, min(h - 1, y1 + 2)))),
+    ]
+    bg = tuple(sorted(p[ch] for p in corners)[len(corners) // 2] for ch in range(3))
+    inked = 0
+    for y in range(max(0, y0), min(h, y1)):
+        for x in range(max(0, x0), min(w, x1)):
+            px = img.getpixel((x, y))
+            if max(abs(px[ch] - bg[ch]) for ch in range(3)) > 40:
+                inked += 1
+                if inked >= 2:
+                    return True
+    return False
 
 
 def detect_hidden_text(
@@ -103,8 +124,8 @@ def detect_hidden_text(
                         reasons.append(f"tiny font ({size:.1f}pt)")
                     if x1 <= 0 or y1 <= 0 or x0 >= page.rect.width or y0 >= page.rect.height:
                         reasons.append("off-page text")
-                    elif _is_low_contrast(rgb, img, (sx0, sy0, sx1, sy1)):
-                        reasons.append("white-on-white / low-contrast text")
+                    elif _is_low_contrast(rgb, img, (sx0, sy0, sx1, sy1)) or not _has_rendered_ink(img, (sx0, sy0, sx1, sy1)):
+                        reasons.append("occluded, white-on-white, or low-contrast text")
                     if reasons:
                         snippet = cleaned[:140] or "<zero-width characters>"
                         hits.append(snippet)

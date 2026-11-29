@@ -359,12 +359,12 @@ class InspectionPipeline:
             bank_account=fields.bank_account, routing_number=fields.routing_number,
             iban=fields.iban, payment_domain=domain, source_file_id=inspection.filed_box_id,
         )
+        self.store.mark_trust_baseline_claim(key, inspection.id)
         try:
             await self.pinecone.upsert_record(
                 "trust-baseline", key, fields.vendor_name,
                 baseline.model_dump(mode="json", exclude_none=True, exclude={"created_at"}),
             )
-            self.store.mark_trust_baseline_claim(key, inspection.id)
         except httpx.HTTPError:
             logger.warning("Could not record trust baseline for inspection %s", inspection.id)
 

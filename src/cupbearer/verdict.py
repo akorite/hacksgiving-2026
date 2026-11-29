@@ -90,7 +90,7 @@ def deterministic_verdict(
     has_payment_baseline = False
     if baseline and matches_vendor:
         has_payment_baseline = bool(
-            baseline.payment_domain or (baseline.bank_account and baseline.routing_number)
+            (baseline.bank_account and baseline.routing_number) or baseline.iban
         )
         for label, expected, actual, financial in (
             ("sender", baseline.sender_email, fields.sender_email, False),
