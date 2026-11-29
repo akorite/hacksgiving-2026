@@ -246,8 +246,8 @@ def test_telegram_webhook_dispatches_owner_documents_and_callbacks(tmp_path):
         assert len(bot.photos) == 2
         assert len(bot.animations) == 0
         assert "MALICIOUS" in bot.photos[-1][2]
-        assert "Incarnation #" in bot.photos[-1][2]
-        assert "NVMe respawn" in bot.photos[-1][2]
+        assert "run #" in bot.photos[-1][2]
+        assert "Airlock:" in bot.photos[-1][2]
         assert (bot.photos[-1][3] is None) or not any("url" in b for row in bot.photos[-1][3]["inline_keyboard"] for b in row)
     store.close()
 

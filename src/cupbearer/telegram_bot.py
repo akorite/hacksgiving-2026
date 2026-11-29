@@ -162,17 +162,21 @@ class TelegramBot:
     def _caption(self, inspection: Inspection) -> str:
         verdict = inspection.verdict
         bundle = inspection.bundle
-        incarnation = bundle.incarnation if bundle and bundle.incarnation is not None else "unnumbered"
-        lines = [
-            f"Incarnation #{incarnation}. The familiar reports {verdict.verdict.value} for {inspection.artifact.filename}.",
-        ]
-        trigger = verdict.llm_intent_reason or (verdict.deterministic_reasons[0] if verdict.deterministic_reasons else (verdict.reasons[0] if verdict.reasons else "no decisive trigger"))
-        lines.append("Key trigger: " + trigger[:220])
+        run_num = f"run #{bundle.incarnation}" if bundle and bundle.incarnation is not None else "local"
+        trigger = verdict.llm_intent_reason or (
+            verdict.deterministic_reasons[0]
+            if verdict.deterministic_reasons
+            else (verdict.reasons[0] if verdict.reasons else "no signals")
+        )
         if bundle and bundle.checkpoint_restore_ms is not None:
-            lines.append(f"NVMe respawn in {bundle.checkpoint_restore_ms} ms.")
+            airlock = f"{run_num}, checkpoint restored in {bundle.checkpoint_restore_ms} ms"
         else:
-            lines.append("NVMe respawn telemetry unavailable in the local airlock.")
-        return "\n".join(lines)
+            airlock = f"{run_num}, local airlock"
+        return "\n".join([
+            f"{verdict.verdict.value} — {inspection.artifact.filename}",
+            f"Reason: {trigger[:220]}",
+            f"Airlock: {airlock}",
+        ])
 
     def _sanitized_document(self, inspection: Inspection) -> tuple[bytes, str] | None:
         if inspection.artifact.kind != ArtifactKind.PDF or not inspection.sanitized_pdf_path:

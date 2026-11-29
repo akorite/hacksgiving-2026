@@ -76,8 +76,7 @@ def test_cli_taste_exit_codes_and_zero_byte_diode(tmp_path):
     malicious = run_module("cupbearer.cli", ["taste", str(skill), "-o", str(out), "--allow-unsafe-local-exec"])
     assert malicious.returncode == 2
     assert not out.exists()
-    assert "Autopsy: MALICIOUS" in malicious.stderr
-    assert "Incarnation #" in malicious.stderr
+    assert "MALICIOUS (run #1):" in malicious.stderr
 
     benign = fixture_file(tmp_path, "benign-note")
     clean_out = tmp_path / "promoted-benign.py"
@@ -99,12 +98,12 @@ def test_cli_flight_prints_required_telemetry_and_leaves_cwd_clean(tmp_path):
     for marker in [
         "EGRESS SEALED",
         "CANARY TRIPPED=True",
-        "NVME RESTORED (local dry-run)",
+        "NVME RESTORED (local)",
         "IMMUNE MEMORY UPDATED",
         "PRIOR STRAIN IMMUNITY=True",
         "FLIGHT COMPLETE",
-        "Incarnation #1",
-        "Incarnation #4",
+        "run #1",
+        "run #4",
     ]:
         assert marker in proc.stdout
     assert not (tmp_path / "data").exists()
@@ -322,13 +321,13 @@ def test_cli_flight_remote_invokes_four_stages_and_prints_telemetry(monkeypatch,
     assert all(p[3]["Authorization"] == "Bearer scoped-token" for p in posts)
     for marker in [
         "EGRESS SEALED",
-        "Incarnation #11",
+        "run #11",
         "18 ms",
-        "Incarnation #12",
+        "run #12",
         "21 ms",
-        "Incarnation #13",
+        "run #13",
         "24 ms",
-        "Incarnation #14",
+        "run #14",
         "27 ms",
         "CANARY TRIPPED=True",
         "IMMUNE MEMORY UPDATED",
@@ -350,5 +349,5 @@ def test_cli_flight_ignores_cupbearer_url_env(monkeypatch, capsys):
     code = cli.main(["flight"])
     out = capsys.readouterr().out
     assert code == 0
-    assert "NVME RESTORED (local dry-run)" in out
+    assert "NVME RESTORED (local)" in out
     assert "FLIGHT COMPLETE" in out

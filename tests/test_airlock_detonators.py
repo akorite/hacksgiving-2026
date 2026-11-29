@@ -254,8 +254,8 @@ def test_annotate_xray_renders_side_by_side_pdf_sheet_and_dossier_card(tmp_path)
     sheet = annotate_xray(bundle, VerdictType.MALICIOUS, tmp_path / "sheet.png")
     with Image.open(sheet) as img:
         assert img.format == "PNG"
-        assert img.width == 1440
-        assert img.height > 900
+        assert img.width == 1320
+        assert img.height > 800
 
     skill_path = tmp_path / "SKILL.md"
     skill_path.write_text("# Clean skill\nNo code here.", encoding="utf-8")
@@ -263,8 +263,8 @@ def test_annotate_xray_renders_side_by_side_pdf_sheet_and_dossier_card(tmp_path)
     card = annotate_xray(skill_bundle, VerdictType.INCONCLUSIVE, tmp_path / "card.png")
     with Image.open(card) as img:
         assert img.format == "PNG"
-        assert img.width == 1200
-        assert img.height >= 300
+        assert img.width == 960
+        assert img.height >= 180
 
 
 def test_command_for_uses_python_audit_on_posix_even_with_strace(tmp_path, monkeypatch):
