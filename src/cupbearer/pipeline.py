@@ -296,8 +296,6 @@ class InspectionPipeline:
                 inspection.box_quarantined = True
             inspection.status = InspectionStatus.VERIFIED if is_verified else InspectionStatus.HELD
             self._save(inspection)
-            if is_verified:
-                await self._record_baseline(inspection)
             return inspection
 
     async def _file_copy(self, inspection: Inspection, *, manual: bool) -> None:
@@ -336,7 +334,7 @@ class InspectionPipeline:
     async def _record_baseline(self, inspection: Inspection) -> None:
         if not self.pinecone or not inspection.bundle or not inspection.verdict:
             return
-        if inspection.verdict.verdict not in {VerdictType.VERIFIED, VerdictType.INCONCLUSIVE}:
+        if inspection.verdict.verdict != VerdictType.INCONCLUSIVE:
             return
         if inspection.artifact.kind != ArtifactKind.PDF or inspection.bundle.partial_coverage:
             return
@@ -356,7 +354,7 @@ class InspectionPipeline:
         baseline = TrustBaseline(
             vendor_name=fields.vendor_name, sender_email=fields.sender_email,
             bank_account=fields.bank_account, routing_number=fields.routing_number,
-            payment_domain=domain, source_file_id=inspection.filed_box_id,
+            iban=fields.iban, payment_domain=domain, source_file_id=inspection.filed_box_id,
         )
         key = sha256_bytes(normalize_vendor(fields.vendor_name).encode())
         try:

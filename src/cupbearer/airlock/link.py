@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import ipaddress
 import re
 import socket
@@ -10,7 +11,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from ..models import Artifact, ExecEvent, ForensicBundle, NetworkActivity, RenderedPage
+from ..models import Artifact, ExecEvent, ForensicBundle, NetworkActivity
 from .pdf import prompt_injection_hits
 
 HIDDEN_HTML_RE = re.compile(
@@ -20,8 +21,45 @@ HIDDEN_HTML_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 HTML_COMMENT_RE = re.compile(r"<!--(.*?)-->", re.DOTALL)
-ACTIVE_HTML_RE = re.compile(r"<script|javascript:|<meta[^>]+http-equiv\s*=\s*[\"']?refresh|<(?:iframe|frame|object|embed)\b|<[^>]+on(?:load|click|error|focus|mouseover|submit|hashchange|popstate)\s*=", re.IGNORECASE)
+UNANALYZED_HTML_RE = re.compile(
+    r"<(?:script|iframe|frame|object|embed|applet|style|link|img|picture|source|video|audio|track|input|svg|canvas|math)\b"
+    r"|[\/\s]on[a-z0-9_-]+\s*=|[\/\s]style\s*=|[\/\s](?:src|background|poster)\s*=",
+    re.IGNORECASE,
+)
+META_REFRESH_RE = re.compile(r"<meta[^>]+http-equiv\s*=\s*[\"']?refresh", re.IGNORECASE)
+JAVASCRIPT_URL_RE = re.compile(
+    r"(?:href|src|action|formaction)\s*=\s*[\"']?\s*j\s*a\s*v\s*a\s*s\s*c\s*r\s*i\s*p\s*t\s*:",
+    re.IGNORECASE,
+)
+
+
+def needs_partial_html_coverage(body: str) -> bool:
+    decoded = html.unescape(body)
+    return bool(
+        UNANALYZED_HTML_RE.search(decoded)
+        or META_REFRESH_RE.search(decoded)
+        or JAVASCRIPT_URL_RE.search(decoded)
+    )
+
+
 DNS_PIN_LOCK = threading.Lock()
+PROHIBITED_IPV6_NETWORKS = tuple(
+    ipaddress.ip_network(network)
+    for network in (
+        "::ffff:0:0/96",
+        "64:ff9b::/96",
+        "64:ff9b:1::/48",
+        "2001::/32",
+        "2002::/16",
+        "fec0::/10",
+    )
+)
+
+
+def _publicly_routable_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if not ip.is_global or ip.is_multicast or ip.is_reserved:
+        return False
+    return not (ip.version == 6 and any(ip in network for network in PROHIBITED_IPV6_NETWORKS))
 
 
 def _normalized_host(host) -> str:
@@ -46,7 +84,7 @@ def public_url_resolution(url: str):
             return None
         for info in infos:
             ip = ipaddress.ip_address(info[4][0])
-            if not ip.is_global or ip.is_multicast:
+            if not _publicly_routable_ip(ip):
                 return None
         return host, infos
     except (httpx.InvalidURL, OSError, ValueError):
@@ -119,45 +157,6 @@ def extract_hidden_html(body: str) -> list[str]:
     return hidden
 
 
-def _host_resolver_rule(url: str, pins: dict) -> str | None:
-    try:
-        host = _normalized_host(httpx.URL(url).raw_host)
-    except (httpx.InvalidURL, UnicodeError, ValueError):
-        return None
-    infos = pins.get(host) or []
-    if not infos:
-        return None
-    ip = str(infos[0][4][0])
-    if ":" in ip and not ip.startswith("["):
-        ip = f"[{ip}]"
-    return f"MAP {host} {ip}"
-
-
-def _capture_playwright_screenshot(url: str, outdir: Path, timeout_s: int, pins: dict) -> RenderedPage | None:
-    """Capture a headless Chromium screenshot when Playwright is installed in Airlock."""
-    try:
-        from playwright.sync_api import Error as PlaywrightError
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        return None
-    target = outdir / "page-1.png"
-    try:
-        with sync_playwright() as pw:
-            args = ["--no-sandbox", "--disable-dev-shm-usage"]
-            if rule := _host_resolver_rule(url, pins):
-                args.append(f"--host-resolver-rules={rule}")
-            browser = pw.chromium.launch(args=args)
-            try:
-                page = browser.new_page(viewport={"width": 1024, "height": 720})
-                page.goto(url, wait_until="domcontentloaded", timeout=min(timeout_s, 15) * 1000)
-                page.screenshot(path=str(target), full_page=False)
-            finally:
-                browser.close()
-        return RenderedPage(page=1, png_path=str(target), width=1024, height=720)
-    except (PlaywrightError, OSError, RuntimeError):
-        return None
-
-
 def analyze_link(
     url: str, outdir: Path, artifact: Artifact, timeout: int = 25, max_redirects: int = 5,
     *, link_host: str | None = None,
@@ -167,17 +166,20 @@ def analyze_link(
     chain: list[str] = []
     current = url
     pins = {}
+    allowed_host = _normalized_host(link_host) if link_host else None
     try:
         with pinned_dns(pins), httpx.Client(follow_redirects=False, timeout=timeout, trust_env=False) as client:
             for _ in range(max_redirects + 1):
-                if link_host and httpx.URL(current).raw_host.decode("ascii").lower() != link_host:
-                    bundle.error = "redirect-outside-airlock-allowlist"
-                    break
                 resolution = public_url_resolution(current)
                 if not resolution:
                     bundle.error = "ssrf-or-scheme-blocked"
                     break
                 host, infos = resolution
+                if allowed_host is None:
+                    allowed_host = host
+                elif host != allowed_host:
+                    bundle.error = "redirect-outside-airlock-allowlist"
+                    break
                 pins[host] = infos
                 with client.stream("GET", current) as response:
                     chain.append(current)
@@ -205,18 +207,15 @@ def analyze_link(
                 if response.status_code < 200 or response.status_code >= 400:
                     bundle.error = f"http-status-{response.status_code}"
                 bundle.events.append(ExecEvent(type="network", name="link-capture", detail={"status": response.status_code, "chain": chain, "content_type": ctype}))
-                bundle.extracted.raw_text_excerpt = body[:4000]
-                bundle.hidden_text_hits = extract_hidden_html(body)
-                bundle.prompt_injection_hits = prompt_injection_hits(body)
-                if ACTIVE_HTML_RE.search(body):
+                analysis_body = html.unescape(body)
+                bundle.extracted.raw_text_excerpt = analysis_body[:4000]
+                bundle.hidden_text_hits = extract_hidden_html(analysis_body)
+                bundle.prompt_injection_hits = prompt_injection_hits(analysis_body)
+                if needs_partial_html_coverage(analysis_body) or response.headers.get("refresh"):
                     bundle.partial_coverage = True
                     bundle.events.append(ExecEvent(type="audit", name="active-html", detail={"coverage": "partial"}))
                 bundle.network = NetworkActivity(attempted=True, hosts=[urlparse(u).hostname or "" for u in chain], blocked_hosts=[])
                 (outdir / "link-body.txt").write_text(body, encoding="utf-8")
-                if "html" in ctype.lower() and not bundle.partial_coverage:
-                    shot = _capture_playwright_screenshot(current, outdir, timeout, pins)
-                    if shot:
-                        bundle.rendered_pages.append(shot)
                 break
             else:
                 bundle.error = "redirect-limit-exceeded"

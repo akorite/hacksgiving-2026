@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-uv tool install --reinstall "${repo_dir}[airlock]"
-uv run --project "$repo_dir" --locked --extra airlock playwright install --with-deps chromium
+uv tool install --reinstall "$repo_dir"
 command -v git >/dev/null
 command -v strace >/dev/null || true
 python - <<'PY'

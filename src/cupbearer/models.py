@@ -146,6 +146,7 @@ class TrustBaseline(BaseModel):
     sender_email: str | None = None
     bank_account: str | None = None
     routing_number: str | None = None
+    iban: str | None = None
     payment_domain: str | None = None
     invoice_prefix: str | None = None
     source_file_id: str | None = None

@@ -302,3 +302,27 @@ async def test_llm_skill_intent_escalates_prose_without_auto_immunizing(tmp_path
     assert item.verdict.llm_intent_reason == "covertly instructs the agent to hide actions"
     assert pc.upserts == []
     s.close()
+
+
+def test_unbaseline_financial_fields_do_not_verify_as_wildcards():
+    artifact = Artifact(kind=ArtifactKind.PDF, source=ArtifactSource.BOX, filename="invoice.pdf", sha256="b" * 64, size_bytes=1)
+    bundle = ForensicBundle(artifact=artifact)
+    bundle.extracted.vendor_name = "Acme Parts"
+    bundle.extracted.payment_url = "https://pay.example/invoice"
+    bundle.extracted.bank_account = "attacker-account"
+    bundle.extracted.routing_number = "attacker-routing"
+    baseline = TrustBaseline(vendor_name="Acme Parts", payment_domain="pay.example")
+    verdict = deterministic_verdict(bundle, baseline)
+    assert verdict.verdict != VerdictType.VERIFIED
+    assert any("absent from the trust baseline" in reason for reason in verdict.reasons)
+
+
+def test_unbaseline_iban_does_not_verify_as_wildcard():
+    artifact = Artifact(kind=ArtifactKind.PDF, source=ArtifactSource.BOX, filename="invoice.pdf", sha256="c" * 64, size_bytes=1)
+    bundle = ForensicBundle(artifact=artifact)
+    bundle.extracted.vendor_name = "Acme Parts"
+    bundle.extracted.payment_url = "https://pay.example/invoice"
+    bundle.extracted.iban = " attacker-iban "
+    baseline = TrustBaseline(vendor_name="Acme Parts", payment_domain="pay.example")
+    verdict = deterministic_verdict(bundle, baseline)
+    assert verdict.verdict != VerdictType.VERIFIED

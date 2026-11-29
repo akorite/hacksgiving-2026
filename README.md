@@ -116,10 +116,10 @@ Exposed tools are deliberately read-only and primitive: `taste_file`, `taste_url
 
 - **Two-Sprite double-blind Airlock:** Butler owns connectors and state; untrusted payloads execute only on the separate connector-free Airlock Sprite.
 - **NVMe checkpoint rollback:** every remote detonation restores the verified baseline checkpoint and records `checkpoint_restore_ms` plus a durable incarnation counter.
-- **Network egress control:** scripts, skills, repos, and PDFs run with wildcard-deny egress. Links allowlist only the SSRF-validated target host, pin the validated public DNS answers for Python and headless-browser connections, reject cross-host redirects, and cap active JavaScript or dynamic navigation as incomplete coverage.
+- **Network egress control:** scripts, skills, repos, and PDFs run with wildcard-deny egress. Links allowlist only the SSRF-validated target host, pin validated public DNS answers for the fetching connection, reject cross-host redirects, and never re-execute or browser-render the untrusted page. Active HTML, embedded resources, stylesheets, images, and dynamic navigation make coverage incomplete rather than verified.
 - **Raster PDF sanitization:** verified PDFs are re-rendered as image-only pages. Detonation receipt metadata is embedded in PDF Info fields without adding extractable page text.
 - **Immutable provenance:** `receipt.json` records input/raster/sanitized SHA-256 digests, egress policy, checkpoint ID, restore milliseconds, incarnation, and integer evidence counts.
-- **Pinecone memory:** `trust-baseline` detects vendor bank-detail drift; `immune-memory` stores canary-nonce-stripped attack patterns and recognizes repeat strains.
+- **Pinecone memory:** `trust-baseline` detects vendor bank-detail drift. Initial baselines are written only for complete-coverage PDFs explicitly approved by the owner; automatic verification never mutates them, and financial fields absent from a baseline cannot verify as wildcards. `immune-memory` stores canary-nonce-stripped attack patterns and recognizes repeat strains.
 - **Toolless LLM review:** Gemini/Ollama semantic review is JSON-only and receives no tools or raw immune-memory chunks. `LLM_PROVIDER=off` preserves deterministic operation.
 - The artifact ceiling is 16 MiB because Sprites `fs/write` is capped at 16 MiB.
 

@@ -96,9 +96,13 @@ def deterministic_verdict(
             ("sender", baseline.sender_email, fields.sender_email, False),
             ("bank account", baseline.bank_account, fields.bank_account, True),
             ("bank routing number", baseline.routing_number, fields.routing_number, True),
+            ("IBAN", baseline.iban, fields.iban, True),
             ("payment domain", baseline.payment_domain, payment_domain(fields.payment_url), True),
         ):
             if not expected:
+                if financial and actual:
+                    suspicious = True
+                    reasons.append(f"{label} is absent from the trust baseline")
                 continue
             if not actual:
                 suspicious = True

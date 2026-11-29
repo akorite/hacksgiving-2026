@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import deploy.setup_sprites as setup
 
 
@@ -33,3 +35,9 @@ def test_smoke_fails_when_live_checks_fail(monkeypatch, capsys):
     assert setup.main(["--smoke"]) != 0
     assert called == [True]
     assert "airlock_pdf_and_rollback" in capsys.readouterr().out
+
+
+def test_airlock_baseline_does_not_install_browser_runtime():
+    root = Path(__file__).resolve().parents[1]
+    assert "playwright" not in (root / "deploy" / "airlock-baseline.sh").read_text(encoding="utf-8").lower()
+    assert "playwright" not in (root / "pyproject.toml").read_text(encoding="utf-8").lower()
