@@ -243,12 +243,12 @@ def test_telegram_webhook_dispatches_owner_documents_and_callbacks(tmp_path):
         assert c.post(url, headers=headers, json={"update_id": 4, "message": {
             "message_id": 12, "chat": owner, "from": owner, "text": "/replay invoice",
         }}).status_code == 200
-        assert len(bot.photos) == 1
-        assert len(bot.animations) == 1
-        assert "MALICIOUS" in bot.animations[-1][2]
-        assert "Incarnation #" in bot.animations[-1][2]
-        assert "NVMe respawn" in bot.animations[-1][2]
-        assert (bot.animations[-1][3] is None) or not any("url" in b for row in bot.animations[-1][3]["inline_keyboard"] for b in row)
+        assert len(bot.photos) == 2
+        assert len(bot.animations) == 0
+        assert "MALICIOUS" in bot.photos[-1][2]
+        assert "Incarnation #" in bot.photos[-1][2]
+        assert "NVMe respawn" in bot.photos[-1][2]
+        assert (bot.photos[-1][3] is None) or not any("url" in b for row in bot.photos[-1][3]["inline_keyboard"] for b in row)
     store.close()
 
 

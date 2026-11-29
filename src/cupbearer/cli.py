@@ -32,6 +32,40 @@ from .store import Store
 
 DYNAMIC_KINDS = {ArtifactKind.SCRIPT, ArtifactKind.SKILL, ArtifactKind.REPO, ArtifactKind.LINK}
 
+_ANSI_RESET = "\x1b[0m"
+_ANSI_BOLD = "\x1b[1m"
+_ANSI_DIM = "\x1b[2m"
+_ANSI_BRASS = "\x1b[38;2;212;161;75m"
+_ANSI_CRIMSON = "\x1b[38;2;229;72;77m"
+_ANSI_AMBER = "\x1b[38;2;229;160;13m"
+_ANSI_EMERALD = "\x1b[38;2;48;164;108m"
+
+
+def _use_color(stream) -> bool:
+    return bool(getattr(stream, "isatty", lambda: False)()) and "NO_COLOR" not in os.environ
+
+
+def _style_flight_lines(lines: list[str], *, color: bool) -> str:
+    if not color:
+        return "\n".join(lines)
+    styled = [
+        f"{_ANSI_BOLD}{_ANSI_BRASS}CUPBEARER{_ANSI_RESET} {_ANSI_DIM}• Airlock Tasting Flight{_ANSI_RESET}",
+        f"{_ANSI_DIM}{'─' * 68}{_ANSI_RESET}",
+    ]
+    for line in lines:
+        out = (
+            line.replace("EGRESS SEALED", f"{_ANSI_BOLD}{_ANSI_BRASS}EGRESS SEALED{_ANSI_RESET}")
+            .replace("VERIFIED", f"{_ANSI_BOLD}{_ANSI_EMERALD}VERIFIED{_ANSI_RESET}")
+            .replace("MALICIOUS", f"{_ANSI_BOLD}{_ANSI_CRIMSON}MALICIOUS{_ANSI_RESET}")
+            .replace("CANARY TRIPPED=True", f"{_ANSI_BOLD}{_ANSI_CRIMSON}CANARY TRIPPED=True{_ANSI_RESET}")
+            .replace("PRIOR STRAIN IMMUNITY=True", f"{_ANSI_BOLD}{_ANSI_EMERALD}PRIOR STRAIN IMMUNITY=True{_ANSI_RESET}")
+            .replace("IMMUNE MEMORY UPDATED", f"{_ANSI_AMBER}IMMUNE MEMORY UPDATED{_ANSI_RESET}")
+            .replace("FLIGHT COMPLETE", f"{_ANSI_BOLD}{_ANSI_BRASS}FLIGHT COMPLETE{_ANSI_RESET}")
+        )
+        styled.append(out)
+    styled.append(f"{_ANSI_DIM}{'─' * 68}{_ANSI_RESET}")
+    return "\n".join(styled)
+
 
 def validate_remote(url: str | None) -> str | None:
     if not url:
@@ -127,8 +161,12 @@ def taste(args: argparse.Namespace) -> int:
                 print(response.model_dump_json(exclude_none=True))
             if not response.safe_to_use:
                 reasons = "; ".join(response.deterministic_reasons[:3]) or "analysis inconclusive"
+                verdict_label = response.verdict.value
+                if _use_color(sys.stderr):
+                    tone = _ANSI_CRIMSON if verdict_label == "MALICIOUS" else _ANSI_AMBER
+                    verdict_label = f"{_ANSI_BOLD}{tone}{verdict_label}{_ANSI_RESET}"
                 print(
-                    f"Autopsy: {response.verdict.value}. Incarnation #{response.incarnation or 'unnumbered'}. {reasons}",
+                    f"Autopsy: {verdict_label}. Incarnation #{response.incarnation or 'unnumbered'}. {reasons}",
                     file=sys.stderr,
                 )
                 return 2 if response.verdict.value == "MALICIOUS" else 3
@@ -147,7 +185,8 @@ def taste(args: argparse.Namespace) -> int:
                     out.parent.mkdir(parents=True, exist_ok=True)
                     out.write_bytes(content)
             if not args.json:
-                print(f"VERIFIED - {filename} survived the familiar. Incarnation #{response.incarnation or 'unnumbered'}.")
+                badge = f"{_ANSI_BOLD}{_ANSI_EMERALD}VERIFIED{_ANSI_RESET}" if _use_color(sys.stdout) else "VERIFIED"
+                print(f"{badge} - {filename} survived the familiar. Incarnation #{response.incarnation or 'unnumbered'}.")
             return 0
     except (OSError, ValueError, httpx.HTTPError, RuntimeError) as exc:
         print(f"Cupbearer could not complete detonation: {exc}", file=sys.stderr)
@@ -240,7 +279,7 @@ def flight(args: argparse.Namespace) -> int:
             with tempfile.TemporaryDirectory(prefix="cupbearer-flight-") as tmp:
                 lines = asyncio.run(_flight(Path(tmp)))
             lines.append(f"FLIGHT COMPLETE - local dry-run in {time.monotonic() - started:.1f}s; caller CWD left clean")
-        print("\n".join(lines))
+        print(_style_flight_lines(lines, color=_use_color(sys.stdout)))
         return 0
     except (OSError, RuntimeError, ValueError, httpx.HTTPError) as exc:
         print(f"Flight failed closed: {exc}", file=sys.stderr)

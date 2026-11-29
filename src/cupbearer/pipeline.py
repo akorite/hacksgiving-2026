@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 
 from .airlock.pdf import stamp_pdf_receipt
-from .annotator import annotate_xray, render_wipe_gif
+from .annotator import annotate_xray
 from .canaries import strip_canary_nonces
 from .connectors.llm_client import LLMError
 from .models import (
@@ -123,17 +123,10 @@ class InspectionPipeline:
                 if verdict.verdict in {VerdictType.MALICIOUS, VerdictType.INCONCLUSIVE}
                 else InspectionStatus.AWAITING_OWNER
             )
-            inspection.annotated_png_path = str(annotate_xray(bundle, verdict.verdict, outdir / "xray.png"))
-            if bundle.rendered_pages:
-                try:
-                    inspection.annotated_gif_path = str(await asyncio.to_thread(
-                        render_wipe_gif,
-                        Path(bundle.rendered_pages[0].png_path),
-                        Path(inspection.annotated_png_path),
-                        outdir / "xray.gif",
-                    ))
-                except OSError:
-                    inspection.annotated_gif_path = None
+            inspection.annotated_png_path = str(await asyncio.to_thread(
+                annotate_xray, bundle, verdict.verdict, outdir / "xray.png",
+            ))
+            inspection.annotated_gif_path = None
             inspection.sanitized_pdf_path = bundle.sanitized_pdf_path
             receipt_payload = {
                 "inspection_id": inspection.id,

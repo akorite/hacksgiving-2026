@@ -240,20 +240,31 @@ def test_pack_directory_to_zip_and_targz_repo_verified_input(tmp_path):
     assert bundle.partial_coverage is False
 
 
-def test_render_wipe_gif_is_animated_and_looping(tmp_path):
+def test_annotate_xray_renders_side_by_side_pdf_sheet_and_dossier_card(tmp_path):
     from PIL import Image
 
-    from cupbearer.annotator import render_wipe_gif
+    from cupbearer.airlock.skill import analyze_skill
+    from cupbearer.annotator import annotate_xray
+    from cupbearer.fixtures import build_rigged_invoice_pdf
+    from cupbearer.models import VerdictType
 
-    page = tmp_path / "page.png"; xray = tmp_path / "xray.png"; gif = tmp_path / "xray.gif"
-    Image.new("RGB", (320, 180), "white").save(page)
-    Image.new("RGB", (320, 180), "black").save(xray)
-    render_wipe_gif(page, xray, gif, frames=6)
-    with Image.open(gif) as img:
-        assert getattr(img, "is_animated", False)
-        assert img.n_frames > 1
-        assert img.info.get("loop") == 0
-        assert img.width <= 640
+    pdf_path = tmp_path / "rigged.pdf"
+    pdf_path.write_bytes(build_rigged_invoice_pdf())
+    bundle = analyze_pdf(pdf_path, tmp_path / "pdf-out", art(pdf_path, ArtifactKind.PDF))
+    sheet = annotate_xray(bundle, VerdictType.MALICIOUS, tmp_path / "sheet.png")
+    with Image.open(sheet) as img:
+        assert img.format == "PNG"
+        assert img.width == 1440
+        assert img.height > 900
+
+    skill_path = tmp_path / "SKILL.md"
+    skill_path.write_text("# Clean skill\nNo code here.", encoding="utf-8")
+    skill_bundle = analyze_skill(skill_path, tmp_path / "skill-out", art(skill_path, ArtifactKind.SKILL))
+    card = annotate_xray(skill_bundle, VerdictType.INCONCLUSIVE, tmp_path / "card.png")
+    with Image.open(card) as img:
+        assert img.format == "PNG"
+        assert img.width == 1200
+        assert img.height >= 300
 
 
 def test_command_for_uses_python_audit_on_posix_even_with_strace(tmp_path, monkeypatch):

@@ -1,14 +1,20 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/icon.svg" width="72" height="72" alt="Cupbearer emblem">
 
 # Cupbearer — Hacksgiving 2026
 
-**Your personal AI poison-taster on Fly.io Sprites.** Cupbearer detonates suspicious PDFs, scripts, repositories, AI-agent skills, and links inside a connector-free Airlock Sprite, surrounds them with canary secrets, restores the Sprite to a clean NVMe checkpoint, and returns only native machine artifacts: Telegram media, Box vault receipts, CLI output, and scrubbed MCP verdicts.
+**Your personal AI poison-taster on Fly.io Sprites.** Cupbearer detonates suspicious PDFs, scripts, repositories, AI-agent skills, and links inside a connector-free Airlock Sprite, surrounds them with canary secrets, restores the Sprite to a clean NVMe checkpoint, and returns only native machine artifacts: high-resolution Telegram forensic sheets, Box vault receipts, CLI output, and scrubbed MCP verdicts.
 
 Cupbearer is intentionally **zero-HTML**. The Butler serves no browser interface, browser cookies, CSS, or JavaScript. Its HTTP surface is limited to health, bearer-authenticated machine APIs, and the secret-validated Telegram webhook.
 
+### Forensic X-Ray Output (Delivered Natively in Telegram)
+
+| Side-by-Side PDF Light-Table X-Ray | Trojanized `SKILL.md` Forensic Dossier |
+| --- | --- |
+| ![Cupbearer side-by-side Light-Table X-Ray revealing white-on-white prompt injection in an invoice PDF](assets/xray-invoice-preview.png) | ![Cupbearer Airlock Forensic Dossier showing canary tripwire, HTML comment injection, and blocked egress](assets/xray-skill-preview.png) |
+
 ## Headless surfaces
 
-1. **Telegram** — forward a file, repository archive, skill, or public URL. Cupbearer replies with a looping before/after X-Ray wipe GIF, concise Sacrificial Familiar telemetry (`Incarnation #`, verdict, key trigger, NVMe restore timing), and a raster-only `cupbearer-{id}-sanitized.pdf` when the specimen is verified. Inline Approve/Discard remains available for held artifacts.
+1. **Telegram** — forward a file, repository archive, skill, or public URL. Cupbearer replies with a lossless side-by-side Light-Table X-Ray PNG (revealing hidden white-on-white text directly alongside the visible page) or a structured Forensic Dossier PNG for scripts/skills, concise Sacrificial Familiar telemetry (`Incarnation #`, verdict, key trigger, NVMe restore timing), and a raster-only `cupbearer-{id}-sanitized.pdf` when the specimen is verified. Inline Approve/Discard remains available for held artifacts.
 2. **Box vault** — files dropped into `Quarantine-Inbox` are inspected autonomously. Originals remain in `Quarantine-Hold`; cleared artifacts upload `sanitized.pdf` plus a sibling `cupbearer-{id}-receipt.json` into `Verified-Vault`.
 3. **MCP + CLI** — AI clients use `cupbearer-mcp`; humans and judges use `cupbearer taste` and `cupbearer flight`. MCP responses expose only curated deterministic verdict data and never raw hidden injection text, analyzer stdout, or owner-mutation tools.
 
@@ -29,7 +35,7 @@ flowchart TB
   Butler <-->|"trust-baseline + immune-memory"| Pinecone["Pinecone Connector"]
   Butler <-->|"toolless semantic review"| LLM["Gemini / Ollama Connector"]
   Butler -->|"sanitized.pdf + receipt.json"| BoxSafe["Box: Verified-Vault"]
-  Butler -->|"wipe GIF + sanitized document"| TG
+  Butler -->|"Light-Table X-Ray PNG + sanitized PDF"| TG
 ```
 
 ## Quickstart

@@ -208,11 +208,7 @@ class TelegramBot:
             markup = {"inline_keyboard": [buttons]} if buttons else None
             sent = None
             try:
-                if inspection.annotated_gif_path:
-                    sent = await self.client.send_animation(
-                        chat_id, Path(inspection.annotated_gif_path).read_bytes(), caption[:1000], markup,
-                    )
-                elif inspection.annotated_png_path:
+                if inspection.annotated_png_path:
                     sent = await self.client.send_photo(
                         chat_id, Path(inspection.annotated_png_path).read_bytes(), caption[:1000], markup,
                     )

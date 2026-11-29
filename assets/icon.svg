@@ -1,4 +1,60 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#16a34a"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">H2</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1C19"/>
+      <stop offset="100%" stop-color="#11100E"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="28" y1="24" x2="100" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E7BE72"/>
+      <stop offset="55%" stop-color="#D4A14B"/>
+      <stop offset="100%" stop-color="#9A712C"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="18" y1="54" x2="110" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D4A14B" stop-opacity="0"/>
+      <stop offset="22%" stop-color="#E7BE72" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#FFF2D6" stop-opacity="1"/>
+      <stop offset="78%" stop-color="#E7BE72" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#D4A14B" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="crimsonGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#E5484D" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#E5484D" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Smoked obsidian tile + hairline brass bezel -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
+  <rect x="5" y="5" width="118" height="118" rx="27" stroke="#D4A14B" stroke-opacity="0.28" stroke-width="2"/>
+  <rect x="12" y="12" width="104" height="104" rx="20" stroke="#F3EFE6" stroke-opacity="0.06" stroke-width="1"/>
+
+  <!-- Subtle X-ray reveal glow inside chalice -->
+  <circle cx="64" cy="48" r="24" fill="url(#crimsonGlow)"/>
+
+  <!-- Chalice / goblet bowl (airlock vessel) -->
+  <path
+    d="M36 28H92V46C92 62.5 79.5 75 64 75C48.5 75 36 62.5 36 46V28Z"
+    fill="#1A1815"
+    stroke="url(#brass)"
+    stroke-width="4.5"
+    stroke-linejoin="round"
+  />
+  <!-- Chalice rim accent -->
+  <line x1="33" y1="28" x2="95" y2="28" stroke="#F3EFE6" stroke-opacity="0.7" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- Stem and architectural pedestal -->
+  <path d="M64 75V96" stroke="url(#brass)" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M46 98H82" stroke="url(#brass)" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M53 92H75" stroke="#D4A14B" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Intercepted poison droplet revealed inside the chalice -->
+  <path
+    d="M64 36C64 36 55.5 46.2 55.5 52C55.5 56.7 59.3 60.5 64 60.5C68.7 60.5 72.5 56.7 72.5 52C72.5 46.2 64 36 64 36Z"
+    fill="#E5484D"
+  />
+  <circle cx="61.5" cy="51.5" r="2" fill="#FFF2F2" fill-opacity="0.75"/>
+
+  <!-- Horizontal X-Ray scan beam slicing across the vessel -->
+  <rect x="20" y="52.5" width="88" height="3" rx="1.5" fill="url(#beam)"/>
+  <!-- Scan calibration ticks -->
+  <path d="M24 47V61M104 47V61" stroke="#D4A14B" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
 </svg>
