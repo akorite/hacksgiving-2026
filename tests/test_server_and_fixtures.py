@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from cupbearer.config import Settings
 from cupbearer.connectors.airlock_client import LocalAirlockClient, SpritesAirlockClient
 from cupbearer.connectors.gateway import GatewayClient
+from cupbearer.fixtures import resolve_fixture
+from cupbearer.models import Artifact, ArtifactKind, ArtifactSource, ForensicBundle
 from cupbearer.pipeline import InspectionPipeline
 from cupbearer.server import create_app, create_production_app
 from cupbearer.store import Store
@@ -280,3 +282,163 @@ def test_direct_file_upload_inspects_skill_and_script(tmp_path):
     assert item["artifact_kind"] == "skill"
     assert item["verdict"] == "MALICIOUS"
     assert item["counts"]["canaries"] > 0
+
+
+def test_inspect_url_infers_link_and_rejects_explicit_non_link_kind(tmp_path):
+    c, pipe, settings = production_client(tmp_path)
+    seen = []
+
+    async def fake_detonate(payload, kind, filename, *, output_dir=None):
+        seen.append((payload, kind, filename))
+        return ForensicBundle(
+            artifact=Artifact(
+                kind=kind,
+                source=ArtifactSource.API,
+                filename=filename,
+                sha256="a" * 64,
+                size_bytes=len(payload),
+                source_url=filename,
+            ),
+            analyzer_stdout="ok",
+        )
+
+    pipe.airlock.detonate = fake_detonate
+    with c:
+        bad = c.post("/api/inspect?url=https://example.com&kind=pdf", headers=inspect_headers(settings))
+        assert bad.status_code == 400
+        ok = c.post("/api/inspect?url=https://example.com", headers=inspect_headers(settings))
+        assert ok.status_code == 200
+        assert ok.json()["artifact_kind"] == "link"
+        assert seen == [(b"https://example.com", ArtifactKind.LINK, "https://example.com")]
+    pipe.store.close()
+
+
+def test_clean_fixture_alias_resolves_to_clean_invoice():
+    resolved = resolve_fixture("clean")
+    assert resolved is not None
+    fixture, filename, content = resolved
+    assert fixture.id == "clean-invoice"
+    assert filename == "clean-acme-invoice.pdf"
+    assert content.startswith(b"%PDF-")
+
+
+def test_telegram_url_extraction_hints_and_callback_button_cleanup(tmp_path):
+    class Telegram:
+        def __init__(self):
+            self.messages = []
+            self.callbacks = []
+            self.documents = []
+            self.edited_markups = []
+            self.fail_markup_edit = False
+
+        async def send_message(self, chat_id, text, markup=None):
+            self.messages.append((chat_id, text, markup))
+            return {"message_id": 50 + len(self.messages)}
+
+        async def send_photo(self, chat_id, png, caption, markup=None):
+            self.messages.append((chat_id, caption, markup))
+            return {"message_id": 70 + len(self.messages)}
+
+        async def send_animation(self, chat_id, gif, caption, markup=None):
+            self.messages.append((chat_id, caption, markup))
+            return {"message_id": 80 + len(self.messages)}
+
+        async def send_document(self, chat_id, content, filename, caption="", reply_to_message_id=None):
+            self.documents.append((chat_id, filename, reply_to_message_id))
+            return {"message_id": 90}
+
+        async def answer_callback_query(self, callback_id, text):
+            self.callbacks.append((callback_id, text))
+
+        async def edit_message_reply_markup(self, chat_id, message_id, reply_markup=None):
+            self.edited_markups.append((chat_id, message_id, reply_markup))
+            if self.fail_markup_edit:
+                raise httpx.HTTPError("telegram error")
+
+    settings = production_settings(tmp_path)
+    store = Store(settings.sqlite_path)
+    pipe = InspectionPipeline(store, RemoteTestAirlock(), artifacts_dir=settings.artifacts_dir)
+    seen_urls = []
+
+    async def fake_detonate(payload, kind, filename, *, output_dir=None):
+        seen_urls.append((kind, filename))
+        return ForensicBundle(
+            artifact=Artifact(
+                kind=kind,
+                source=ArtifactSource.TELEGRAM,
+                filename=filename,
+                sha256="b" * 64,
+                size_bytes=len(payload),
+                source_url=filename,
+            ),
+            analyzer_stdout="ok",
+        )
+
+    pipe.airlock.detonate = fake_detonate
+    bot = Telegram()
+    owner = {"id": settings.telegram_owner_chat_id}
+    headers = {"X-Telegram-Bot-Api-Secret-Token": settings.telegram_webhook_secret}
+    webhook = "/api/webhooks/telegram"
+    with TestClient(create_app(pipe, settings=settings, telegram_client=bot)) as c:
+        assert c.post(webhook, headers=headers, json={
+            "update_id": 10,
+            "message": {"message_id": 100, "chat": owner, "from": owner, "text": "/start"},
+        }).status_code == 200
+        assert "/replay clean" in bot.messages[-1][1]
+
+        assert c.post(webhook, headers=headers, json={
+            "update_id": 11,
+            "message": {"message_id": 101, "chat": owner, "from": owner, "text": "just chatting"},
+        }).status_code == 200
+        assert "http(s) URL" in bot.messages[-1][1]
+        assert seen_urls == []
+
+        assert c.post(webhook, headers=headers, json={
+            "update_id": 12,
+            "message": {
+                "message_id": 102,
+                "chat": owner,
+                "from": owner,
+                "text": "Check this link: https://example.com/a.",
+            },
+        }).status_code == 200
+        assert seen_urls == [(ArtifactKind.LINK, "https://example.com/a")]
+        item = store.find_source(ArtifactSource.TELEGRAM, "102")
+        assert item is not None
+
+        assert c.post(webhook, headers=headers, json={
+            "update_id": 13,
+            "callback_query": {
+                "id": "cb-approve",
+                "from": owner,
+                "message": {"message_id": item.telegram_message_id, "chat": owner},
+                "data": f"approve:{item.id}",
+            },
+        }).status_code == 200
+        assert bot.callbacks[-1] == ("cb-approve", "Approved")
+        assert bot.edited_markups[-1] == (settings.telegram_owner_chat_id, item.telegram_message_id, {"inline_keyboard": []})
+
+        assert c.post(webhook, headers=headers, json={
+            "update_id": 14,
+            "message": {
+                "message_id": 103,
+                "chat": owner,
+                "from": owner,
+                "text": "https://example.com/b",
+            },
+        }).status_code == 200
+        item2 = store.find_source(ArtifactSource.TELEGRAM, "103")
+        assert item2 is not None
+        bot.fail_markup_edit = True
+        assert c.post(webhook, headers=headers, json={
+            "update_id": 15,
+            "callback_query": {
+                "id": "cb-discard",
+                "from": owner,
+                "message": {"message_id": item2.telegram_message_id, "chat": owner},
+                "data": f"discard:{item2.id}",
+            },
+        }).status_code == 200
+        assert bot.callbacks[-1] == ("cb-discard", "Discarded")
+        assert store.get(item2.id).status.value == "discarded"
+    store.close()

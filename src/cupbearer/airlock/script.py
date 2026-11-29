@@ -78,19 +78,15 @@ finally:
 """
 
 STRACE_OPEN_RE = re.compile(r'openat\([^,]+,\s*"([^"]+)"')
-STRACE_CONNECT_RE = re.compile(r'connect\([^,]+,\s*\{[^}]*sin_addr=inet_addr\("([^"]+)"\)')
+STRACE_CONNECT_RE = re.compile(
+    r'connect\([^,]+,\s*\{[^}]*(?:sin_addr=inet_addr\(|(?:sin6_addr=)?inet_pton\(AF_INET6,\s*)"([^"]+)"'
+)
 STRACE_EXEC_RE = re.compile(r'execve\("([^"]+)"')
 
 
 def command_for(path: Path, audit_log: Path) -> tuple[list[str], str]:
     suffix = path.suffix.lower()
     if suffix == ".py":
-        strace = shutil.which("strace")
-        if strace and os.name == "posix":
-            return [
-                strace, "-f", "-qq", "-e", "trace=openat,connect,execve",
-                "-o", str(audit_log), sys.executable, str(path),
-            ], "strace"
         return [sys.executable, "-c", AUDIT_LAUNCHER, str(audit_log), str(path)], "python-audit"
     if suffix in {".sh", ".bash"}:
         shell = shutil.which("bash") or shutil.which("sh")

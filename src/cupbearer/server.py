@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -61,8 +61,9 @@ def create_app(
             telegram_client = runtime.telegram
     owns_local_store = pipeline is None
     if pipeline is None:
+        local_store = Store(settings.sqlite_path)
         pipeline = InspectionPipeline(
-            Store(settings.sqlite_path), LocalAirlockClient(settings.airlock_timeout_seconds),
+            local_store, LocalAirlockClient(settings.airlock_timeout_seconds, store=local_store),
             artifacts_dir=settings.artifacts_dir, max_artifact_bytes=settings.max_artifact_bytes,
         )
     telegram_bot = TelegramBot(telegram_client, pipeline, settings) if telegram_client else None
@@ -218,7 +219,7 @@ def create_app(
         require_machine_reader(request)
         clean_name = Path(filename.replace("\\", "/")).name or "upload.bin"
         try:
-            artifact_kind = ArtifactKind(kind.lower()) if kind else kind_for_name(clean_name)
+            artifact_kind = ArtifactKind(kind.lower()) if kind else (ArtifactKind.LINK if url else kind_for_name(clean_name))
         except ValueError:
             raise HTTPException(400, "unsupported artifact kind") from None
         try:
@@ -302,8 +303,20 @@ def create_app(
         await remote.recover()
         return {"status": "clean"}
 
+    async def run_telegram_update(update: dict) -> None:
+        if not telegram_bot:
+            return
+        try:
+            await telegram_bot.handle(update)
+        except (AirlockUnavailable, httpx.HTTPError, OSError, RuntimeError, ValueError, TypeError):
+            logger.exception("Telegram webhook processing failed for update %s", update.get("update_id"))
+
     @app.post("/api/webhooks/telegram")
-    async def telegram(request: Request, x_telegram_bot_api_secret_token: str | None = Header(default=None)):
+    async def telegram(
+        request: Request,
+        background_tasks: BackgroundTasks,
+        x_telegram_bot_api_secret_token: str | None = Header(default=None),
+    ):
         if not same_secret(x_telegram_bot_api_secret_token, settings.telegram_webhook_secret):
             raise HTTPException(401, "bad webhook secret")
         if not telegram_bot:
@@ -314,7 +327,7 @@ def create_app(
             raise HTTPException(400, "invalid Telegram update") from None
         if not isinstance(update, dict):
             raise HTTPException(400, "invalid Telegram update")
-        await telegram_bot.handle(update)
+        background_tasks.add_task(run_telegram_update, update)
         return {"ok": True}
 
     return app

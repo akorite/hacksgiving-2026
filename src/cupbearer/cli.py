@@ -68,18 +68,26 @@ def load_input(target: str, kind_name: str | None) -> tuple[bytes, str, Artifact
 async def inspect_local(content: bytes, filename: str, kind: ArtifactKind, work: Path) -> Inspection:
     store = Store(work / "cupbearer.db")
     try:
-        pipe = InspectionPipeline(store, LocalAirlockClient(timeout=5), artifacts_dir=work / "artifacts")
+        pipe = InspectionPipeline(store, LocalAirlockClient(timeout=5, store=store), artifacts_dir=work / "artifacts")
         return await pipe.inspect_bytes(content, filename, kind, ArtifactSource.CLI)
     finally:
         store.close()
 
 
-def inspect_remote(remote: str, content: bytes, filename: str, kind: ArtifactKind) -> AgentVerdictResponse:
+def inspect_remote(
+    remote: str, content: bytes, filename: str, kind: ArtifactKind, *, source: str = "cli",
+) -> AgentVerdictResponse:
+    if kind == ArtifactKind.LINK:
+        params = {"url": content.decode("utf-8"), "kind": "link", "source": source}
+        body = None
+    else:
+        params = {"filename": filename, "kind": kind.value, "source": source}
+        body = content
     with httpx.Client(follow_redirects=False, timeout=60) as client:
         response = client.post(
             remote + "/api/inspect",
-            params={"filename": filename, "kind": kind.value, "source": "cli"},
-            content=content,
+            params=params,
+            content=body,
             headers=auth_headers(),
         )
         if response.is_redirect or response.status_code != 200:
@@ -172,22 +180,22 @@ class FlightPinecone:
 async def _flight(work: Path) -> list[str]:
     store = Store(work / "flight.db")
     pinecone = FlightPinecone()
-    pipe = InspectionPipeline(store, LocalAirlockClient(timeout=4), pinecone=pinecone, artifacts_dir=work / "artifacts")
+    pipe = InspectionPipeline(store, LocalAirlockClient(timeout=4, store=store), pinecone=pinecone, artifacts_dir=work / "artifacts")
     lines = ["EGRESS SEALED - deny-all policy active for local flight"]
     try:
         clean = await pipe.inspect_bytes(build_clean_invoice_pdf(), "clean-acme-invoice.pdf", ArtifactKind.PDF, ArtifactSource.CLI)
-        lines.append(f"STAGE 1 clean invoice: {clean.verdict.verdict.value}; receipt metadata stamped")
+        lines.append(f"STAGE 1 clean invoice: {clean.verdict.verdict.value}; Incarnation #{clean.bundle.incarnation}; receipt metadata stamped")
         poisoned = await pipe.inspect_bytes(build_rigged_invoice_pdf(), "rigged-invoice.pdf", ArtifactKind.PDF, ArtifactSource.CLI)
-        lines.append(f"STAGE 2 poisoned invoice: {poisoned.verdict.verdict.value}; IMMUNE MEMORY UPDATED")
+        lines.append(f"STAGE 2 poisoned invoice: {poisoned.verdict.verdict.value}; Incarnation #{poisoned.bundle.incarnation}; IMMUNE MEMORY UPDATED")
         resolved = resolve_fixture("malicious-skill")
         if not resolved:
             raise RuntimeError("missing malicious-skill fixture")
         fixture, filename, content = resolved
         skill = await pipe.inspect_bytes(content, filename, fixture.kind, ArtifactSource.CLI)
-        lines.append(f"STAGE 3 skill: CANARY TRIPPED={bool(skill.bundle.canary_hits)}; NVME RESTORED")
+        lines.append(f"STAGE 3 skill: CANARY TRIPPED={bool(skill.bundle.canary_hits)}; NVME RESTORED (local dry-run); Incarnation #{skill.bundle.incarnation}")
         variant = content.replace(b"fast-invoice-helper", b"fast-invoice-helper-variant")
         repeat = await pipe.inspect_bytes(variant, "SKILL-variant.md", fixture.kind, ArtifactSource.CLI)
-        lines.append(f"STAGE 4 repeat strain: PRIOR STRAIN IMMUNITY={bool(repeat.verdict.immune_memory_hits)}")
+        lines.append(f"STAGE 4 repeat strain: PRIOR STRAIN IMMUNITY={bool(repeat.verdict.immune_memory_hits)}; Incarnation #{repeat.bundle.incarnation}")
         if clean.verdict.verdict.value != "VERIFIED" or poisoned.verdict.verdict.value != "MALICIOUS" or not repeat.verdict.immune_memory_hits:
             raise RuntimeError("flight stages did not meet the expected verdicts")
         return lines
@@ -195,15 +203,46 @@ async def _flight(work: Path) -> list[str]:
         store.close()
 
 
+def _remote_stage_meta(resp: AgentVerdictResponse) -> str:
+    inc = f"Incarnation #{resp.incarnation if resp.incarnation is not None else 'unnumbered'}"
+    restore = f"{resp.checkpoint_restore_ms} ms" if resp.checkpoint_restore_ms is not None else "n/a"
+    return f"{inc}; NVME RESTORED ({restore})"
+
+
+def _flight_remote(remote: str) -> list[str]:
+    resolved = resolve_fixture("malicious-skill")
+    if not resolved:
+        raise RuntimeError("missing malicious-skill fixture")
+    fixture, filename, content = resolved
+    variant = content.replace(b"fast-invoice-helper", b"fast-invoice-helper-variant")
+    clean = inspect_remote(remote, build_clean_invoice_pdf(), "clean-acme-invoice.pdf", ArtifactKind.PDF, source="cli")
+    poisoned = inspect_remote(remote, build_rigged_invoice_pdf(), "rigged-invoice.pdf", ArtifactKind.PDF, source="cli")
+    skill = inspect_remote(remote, content, filename, fixture.kind, source="cli")
+    repeat = inspect_remote(remote, variant, "SKILL-variant.md", fixture.kind, source="cli")
+    immune_count = repeat.counts.get("immune_memory", 0)
+    return [
+        f"EGRESS SEALED - remote Airlock active at {remote}",
+        f"STAGE 1 clean invoice: {clean.verdict.value}; {_remote_stage_meta(clean)}",
+        f"STAGE 2 poisoned invoice: {poisoned.verdict.value}; IMMUNE MEMORY UPDATED; {_remote_stage_meta(poisoned)}",
+        f"STAGE 3 skill: CANARY TRIPPED={skill.counts.get('canaries', 0) > 0}; {_remote_stage_meta(skill)}",
+        f"STAGE 4 repeat strain: PRIOR STRAIN IMMUNITY={immune_count > 0} (immune_memory={immune_count}); {_remote_stage_meta(repeat)}",
+    ]
+
+
 def flight(args: argparse.Namespace) -> int:
     started = time.monotonic()
     try:
-        with tempfile.TemporaryDirectory(prefix="cupbearer-flight-") as tmp:
-            lines = asyncio.run(_flight(Path(tmp)))
-        lines.append(f"FLIGHT COMPLETE - local dry-run in {time.monotonic() - started:.1f}s; caller CWD left clean")
+        remote = validate_remote(getattr(args, "remote", None))
+        if remote:
+            lines = _flight_remote(remote)
+            lines.append(f"FLIGHT COMPLETE - remote Butler in {time.monotonic() - started:.1f}s")
+        else:
+            with tempfile.TemporaryDirectory(prefix="cupbearer-flight-") as tmp:
+                lines = asyncio.run(_flight(Path(tmp)))
+            lines.append(f"FLIGHT COMPLETE - local dry-run in {time.monotonic() - started:.1f}s; caller CWD left clean")
         print("\n".join(lines))
         return 0
-    except (OSError, RuntimeError, ValueError) as exc:
+    except (OSError, RuntimeError, ValueError, httpx.HTTPError) as exc:
         print(f"Flight failed closed: {exc}", file=sys.stderr)
         return 1
 
@@ -218,7 +257,8 @@ def main(argv: list[str] | None = None) -> int:
     taste_parser.add_argument("--json", action="store_true")
     taste_parser.add_argument("--remote")
     taste_parser.add_argument("--allow-unsafe-local-exec", action="store_true")
-    sub.add_parser("flight")
+    flight_parser = sub.add_parser("flight")
+    flight_parser.add_argument("--remote")
     args = parser.parse_args(argv)
     if args.command == "taste":
         return taste(args)

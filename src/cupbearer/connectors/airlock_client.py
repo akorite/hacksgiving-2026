@@ -90,8 +90,10 @@ class AirlockRunner:
 
 
 class LocalAirlockClient:
-    def __init__(self, timeout: int = 15):
+    def __init__(self, timeout: int = 15, *, store: Store | None = None):
         self.timeout = timeout
+        self.store = store
+        self._incarnation = 0
 
     async def detonate(
         self, payload: bytes | str, kind: ArtifactKind, filename: str, *,
@@ -116,6 +118,11 @@ class LocalAirlockClient:
                 validate_evidence_bytes(name, content)
                 target.write_bytes(content)
                 setattr(model, field, str(target))
+            if self.store:
+                bundle.incarnation = self.store.increment_incarnation()
+            else:
+                self._incarnation += 1
+                bundle.incarnation = self._incarnation
             return bundle
 
 

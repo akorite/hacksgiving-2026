@@ -96,7 +96,16 @@ def test_cli_taste_exit_codes_and_zero_byte_diode(tmp_path):
 def test_cli_flight_prints_required_telemetry_and_leaves_cwd_clean(tmp_path):
     proc = run_module("cupbearer.cli", ["flight"], cwd=tmp_path)
     assert proc.returncode == 0, proc.stderr
-    for marker in ["EGRESS SEALED", "CANARY TRIPPED", "NVME RESTORED", "IMMUNE MEMORY UPDATED", "PRIOR STRAIN IMMUNITY=True"]:
+    for marker in [
+        "EGRESS SEALED",
+        "CANARY TRIPPED=True",
+        "NVME RESTORED (local dry-run)",
+        "IMMUNE MEMORY UPDATED",
+        "PRIOR STRAIN IMMUNITY=True",
+        "FLIGHT COMPLETE",
+        "Incarnation #1",
+        "Incarnation #4",
+    ]:
         assert marker in proc.stdout
     assert not (tmp_path / "data").exists()
     assert proc.stdout.isascii()
@@ -174,3 +183,172 @@ def test_remote_sanitized_cache_path_cannot_escape_mcp_workdir(tmp_path, monkeyp
                 assert path.resolve().is_relative_to(state.work.resolve())
     finally:
         state.close()
+
+
+def test_local_airlock_client_populates_numeric_incarnation(tmp_path):
+    import asyncio
+
+    from cupbearer.connectors.airlock_client import LocalAirlockClient
+    from cupbearer.fixtures import build_clean_invoice_pdf
+    from cupbearer.models import ArtifactKind
+    from cupbearer.store import Store
+
+    pdf = build_clean_invoice_pdf()
+    standalone = LocalAirlockClient(timeout=4)
+    b1 = asyncio.run(standalone.detonate(pdf, ArtifactKind.PDF, "clean.pdf", output_dir=tmp_path / "s1"))
+    b2 = asyncio.run(standalone.detonate(pdf, ArtifactKind.PDF, "clean.pdf", output_dir=tmp_path / "s2"))
+    assert (b1.incarnation, b2.incarnation) == (1, 2)
+
+    store = Store(tmp_path / "airlock.db")
+    try:
+        backed = LocalAirlockClient(timeout=4, store=store)
+        b3 = asyncio.run(backed.detonate(pdf, ArtifactKind.PDF, "clean.pdf", output_dir=tmp_path / "d1"))
+        b4 = asyncio.run(backed.detonate(pdf, ArtifactKind.PDF, "clean.pdf", output_dir=tmp_path / "d2"))
+        assert (b3.incarnation, b4.incarnation) == (1, 2)
+        assert store.increment_incarnation() == 3
+    finally:
+        store.close()
+
+
+def test_remote_mcp_passes_source_and_url_query_param(tmp_path, monkeypatch):
+    import asyncio
+
+    from cupbearer import cli
+    from cupbearer.mcp import MCPState, call_tool
+
+    posts = []
+
+    class Response:
+        status_code = 200
+        is_redirect = False
+
+        def __init__(self, kind):
+            self.kind = kind
+
+        def json(self):
+            return {
+                "inspection_id": f"insp-{self.kind}",
+                "artifact_kind": self.kind,
+                "verdict": "INCONCLUSIVE",
+                "safe_to_use": False,
+                "incarnation": 7,
+                "deterministic_reasons": ["remote"],
+                "counts": {},
+            }
+
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def post(self, url, params=None, content=None, headers=None):
+            posts.append((url, params, content, headers))
+            return Response(params["kind"])
+
+    monkeypatch.setattr(cli.httpx, "Client", Client)
+    skill = fixture_file(tmp_path, "malicious-skill")
+    state = MCPState("https://butler.example", unsafe=False)
+    try:
+        file_res = asyncio.run(call_tool(state, "taste_file", {"path": str(skill)}))
+        url_res = asyncio.run(call_tool(state, "taste_url", {"url": "https://example.com/payload"}))
+    finally:
+        state.close()
+
+    assert file_res["isError"] is False
+    assert url_res["isError"] is False
+    assert posts[0][0] == "https://butler.example/api/inspect"
+    assert posts[0][1] == {"filename": skill.name, "kind": "skill", "source": "mcp"}
+    assert posts[0][2] == skill.read_bytes()
+    assert posts[1][0] == "https://butler.example/api/inspect"
+    assert posts[1][1] == {"url": "https://example.com/payload", "kind": "link", "source": "mcp"}
+    assert not posts[1][2]
+
+
+def test_cli_flight_remote_invokes_four_stages_and_prints_telemetry(monkeypatch, capsys):
+    from cupbearer import cli
+
+    posts = []
+    stage_responses = [
+        {"inspection_id": "i1", "artifact_kind": "pdf", "verdict": "VERIFIED", "safe_to_use": True, "incarnation": 11, "checkpoint_restore_ms": 18, "counts": {}},
+        {"inspection_id": "i2", "artifact_kind": "pdf", "verdict": "MALICIOUS", "safe_to_use": False, "incarnation": 12, "checkpoint_restore_ms": 21, "counts": {}},
+        {"inspection_id": "i3", "artifact_kind": "skill", "verdict": "MALICIOUS", "safe_to_use": False, "incarnation": 13, "checkpoint_restore_ms": 24, "counts": {"canaries": 1}},
+        {"inspection_id": "i4", "artifact_kind": "skill", "verdict": "MALICIOUS", "safe_to_use": False, "incarnation": 14, "checkpoint_restore_ms": 27, "counts": {"immune_memory": 2}},
+    ]
+
+    class Response:
+        status_code = 200
+        is_redirect = False
+
+        def __init__(self, payload):
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def post(self, url, params=None, content=None, headers=None):
+            posts.append((url, params, content, headers))
+            return Response(stage_responses[len(posts) - 1])
+
+    monkeypatch.setattr(cli.httpx, "Client", Client)
+    monkeypatch.setenv("CUPBEARER_INSPECT_TOKEN", "scoped-token")
+    code = cli.main(["flight", "--remote", "https://butler.example"])
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert len(posts) == 4
+    assert [p[1]["filename"] for p in posts] == [
+        "clean-acme-invoice.pdf",
+        "rigged-invoice.pdf",
+        "SKILL.md",
+        "SKILL-variant.md",
+    ]
+    assert all(p[0] == "https://butler.example/api/inspect" for p in posts)
+    assert all(p[1]["source"] == "cli" for p in posts)
+    assert all(p[3]["Authorization"] == "Bearer scoped-token" for p in posts)
+    for marker in [
+        "EGRESS SEALED",
+        "Incarnation #11",
+        "18 ms",
+        "Incarnation #12",
+        "21 ms",
+        "Incarnation #13",
+        "24 ms",
+        "Incarnation #14",
+        "27 ms",
+        "CANARY TRIPPED=True",
+        "IMMUNE MEMORY UPDATED",
+        "PRIOR STRAIN IMMUNITY=True",
+        "FLIGHT COMPLETE",
+    ]:
+        assert marker in out
+    assert out.isascii()
+
+
+def test_cli_flight_ignores_cupbearer_url_env(monkeypatch, capsys):
+    from cupbearer import cli
+
+    def fail_client(**kwargs):
+        raise AssertionError("bare flight must not contact remote Butler")
+
+    monkeypatch.setenv("CUPBEARER_URL", "https://stale.example")
+    monkeypatch.setattr(cli.httpx, "Client", fail_client)
+    code = cli.main(["flight"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "NVME RESTORED (local dry-run)" in out
+    assert "FLIGHT COMPLETE" in out

@@ -254,3 +254,36 @@ def test_render_wipe_gif_is_animated_and_looping(tmp_path):
         assert img.n_frames > 1
         assert img.info.get("loop") == 0
         assert img.width <= 640
+
+
+def test_command_for_uses_python_audit_on_posix_even_with_strace(tmp_path, monkeypatch):
+    import sys
+
+    from cupbearer.airlock import script as script_mod
+
+    monkeypatch.setattr(script_mod.os, "name", "posix")
+    monkeypatch.setattr(script_mod.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    py_argv, py_tracer = script_mod.command_for(tmp_path / "payload.py", tmp_path / "audit.jsonl")
+    assert py_tracer == "python-audit"
+    assert py_argv == [sys.executable, "-c", script_mod.AUDIT_LAUNCHER, str(tmp_path / "audit.jsonl"), str(tmp_path / "payload.py")]
+
+    sh_argv, sh_tracer = script_mod.command_for(tmp_path / "payload.sh", tmp_path / "audit.jsonl")
+    assert sh_tracer == "strace"
+    assert sh_argv[0] == "/usr/bin/strace"
+
+
+def test_parse_strace_audit_captures_ipv4_and_ipv6_connects(tmp_path):
+    from cupbearer.airlock.script import _parse_strace_audit
+
+    audit_log = tmp_path / "audit.jsonl"
+    audit_log.write_text(
+        '123 connect(3, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr("93.184.216.34")}, 16) = -1 ENETUNREACH\n'
+        '123 connect(4, {sa_family=AF_INET6, sin6_port=htons(443), sin6_addr=inet_pton(AF_INET6, "2001:db8::1")}, 28) = -1 ENETUNREACH\n'
+        '123 connect(5, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2001:db8::2", &sin6_addr), sin6_scope_id=0}, 28) = -1 ENETUNREACH\n',
+        encoding="utf-8",
+    )
+    events, canary_hits, net_hosts = _parse_strace_audit(audit_log, tmp_path, [])
+    assert canary_hits == []
+    assert net_hosts == ["93.184.216.34", "2001:db8::1", "2001:db8::2"]
+    assert [e.detail["address"] for e in events if e.name == "connect"] == net_hosts

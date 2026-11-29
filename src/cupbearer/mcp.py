@@ -36,7 +36,7 @@ class MCPState:
         self.temp = tempfile.TemporaryDirectory(prefix="cupbearer-mcp-")
         self.work = Path(self.temp.name)
         self.store = Store(self.work / "cupbearer.db")
-        self.pipeline = InspectionPipeline(self.store, LocalAirlockClient(timeout=5), artifacts_dir=self.work / "artifacts")
+        self.pipeline = InspectionPipeline(self.store, LocalAirlockClient(timeout=5, store=self.store), artifacts_dir=self.work / "artifacts")
 
     def close(self):
         self.store.close()
@@ -47,7 +47,7 @@ class MCPState:
         from .models import ArtifactSource, agent_verdict_response
 
         if self.remote:
-            return await asyncio.to_thread(inspect_remote, self.remote, content, filename, kind)
+            return await asyncio.to_thread(inspect_remote, self.remote, content, filename, kind, source="mcp")
         inspection = await self.pipeline.inspect_bytes(content, filename, kind, ArtifactSource.MCP)
         return agent_verdict_response(inspection)
 

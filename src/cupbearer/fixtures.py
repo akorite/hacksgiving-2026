@@ -15,6 +15,7 @@ FIXTURE_ALIASES = {
     "skill": "malicious-skill",
     "script": "canary-thief",
     "benign": "benign-note",
+    "clean": "clean-invoice",
 }
 
 

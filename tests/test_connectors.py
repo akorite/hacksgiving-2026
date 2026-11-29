@@ -11,7 +11,7 @@ from cupbearer.connectors.airlock_client import (
 )
 from cupbearer.connectors.box_client import BoxClient
 from cupbearer.connectors.gateway import GatewayClient, validate_gateway_path
-from cupbearer.connectors.llm_client import LLMError, extract_json
+from cupbearer.connectors.llm_client import LLMClient, LLMError, extract_json
 from cupbearer.connectors.telegram_client import TelegramClient
 from cupbearer.models import Artifact, ArtifactKind, ArtifactSource, Inspection
 from cupbearer.store import Store
@@ -166,6 +166,33 @@ def test_llm_extracts_json_and_rejects_non_json():
     assert extract_json('prefix {"answer":"yes"} suffix') == {"answer": "yes"}
     with pytest.raises(LLMError):
         extract_json("no json")
+
+
+@pytest.mark.asyncio
+async def test_llm_verdict_brief_and_answer_question_include_schema_instructions():
+    prompts = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        prompt = body["contents"][0]["parts"][0]["text"]
+        prompts.append(prompt)
+        reply = {"summary": "Clean invoice."} if "task=verdict-brief" in prompt else {"answer": "Acme Parts."}
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps(reply)}]}}]})
+
+    client = LLMClient(gateway(httpx.MockTransport(handler), "gemini"))
+    brief = await client.verdict_brief({"signals": {"verdict": "VERIFIED"}, "hidden_text_hit_count": 0})
+    answer = await client.answer_question("Who is the vendor?", {"extracted": {"vendor_name": "Acme Parts"}})
+
+    assert brief == {"summary": "Clean invoice."}
+    assert answer == "Acme Parts."
+    brief_data = json.loads(prompts[0].split("\ndata=", 1)[1])
+    qa_data = json.loads(prompts[1].split("\ndata=", 1)[1])
+    assert '"summary"' in brief_data["instructions"]
+    assert brief_data["signals"] == {"verdict": "VERIFIED"}
+    assert brief_data["hidden_text_hit_count"] == 0
+    assert '"answer"' in qa_data["instructions"]
+    assert qa_data["question"] == "Who is the vendor?"
+    assert qa_data["evidence"] == {"extracted": {"vendor_name": "Acme Parts"}}
 
 
 @pytest.mark.asyncio

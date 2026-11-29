@@ -4,7 +4,8 @@ repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 uv tool install --reinstall "$repo_dir"
 command -v git >/dev/null
 command -v strace >/dev/null || true
-python - <<'PY'
+py="$(command -v python3 || command -v python)"
+"$py" - <<'PY'
 import os
 bad=[k for k in os.environ if any(s in k.lower() for s in ('telegram','box','pinecone','gemini','ollama')) and not k.startswith(('TELEGRAM_CONNECTION_ID','BOX_CONNECTION_ID','PINECONE_CONNECTION_ID','LLM_CONNECTION_ID'))]
 if bad:

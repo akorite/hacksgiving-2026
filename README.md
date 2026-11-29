@@ -37,10 +37,14 @@ flowchart TB
 Run the self-contained judge flight in one command. It uses ephemeral state outside the caller's directory and finishes in a few seconds:
 
 ```bash
+# Self-contained local dry-run
 uv run --locked cupbearer flight
+
+# Live 4-stage flight against a deployed Butler Sprite
+CUPBEARER_INSPECT_TOKEN=scoped-inspect-token uv run --locked cupbearer flight --remote https://butler.example
 ```
 
-Expected stage markers include `EGRESS SEALED`, `CANARY TRIPPED`, `NVME RESTORED`, `IMMUNE MEMORY UPDATED`, and `PRIOR STRAIN IMMUNITY=True`.
+Expected stage markers include `EGRESS SEALED`, `CANARY TRIPPED`, `NVME RESTORED`, `IMMUNE MEMORY UPDATED`, and `PRIOR STRAIN IMMUNITY=True`. With `--remote`, all four stages execute on Butler and print live `Incarnation #` and `checkpoint_restore_ms` telemetry.
 
 Run the test suite:
 
@@ -134,11 +138,11 @@ Exposed tools are deliberately read-only and primitive: `taste_file`, `taste_url
    | `TELEGRAM_CONNECTION_ID` | `https://api.telegram.org` with URL-path auth `/bot{token}` |
    | `TELEGRAM_FILE_CONNECTION_ID` | `https://api.telegram.org` with URL-path auth `/file/bot{token}` |
    | `BOX_CONNECTION_ID` | Official Box Connector (or Custom API `https://api.box.com` + `BOX_UPLOAD_CONNECTION_ID`) |
-   | `PINECONE_CONNECTION_ID` | Official Pinecone Connector (or Custom API pointing at your integrated index host) |
+   | `PINECONE_CONNECTION_ID` | **Custom API Connector pointing directly at your integrated index host** (`https://<index>.svc.<env>.pinecone.io`); `PineconeClient` calls data-plane endpoints (`describe_index_stats`, `records/namespaces/...`) on the gateway root |
    | `LLM_CONNECTION_ID` | Official Gemini or Ollama Connector (`LLM_PROVIDER=gemini|ollama|off`, `LLM_MODEL`) |
 
 3. Set `PUBLIC_BASE_URL`, `DESK_ACCESS_TOKEN`, `CUPBEARER_INSPECT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_OWNER_CHAT_ID`, `AIRLOCK_BASELINE_CHECKPOINT_ID`, `PINECONE_INDEX_HOST`, and three distinct Box folder IDs (`BOX_INBOX_FOLDER_ID`, `BOX_HOLD_FOLDER_ID`, `BOX_VERIFIED_FOLDER_ID`) on Butler. Install with `uv sync --locked` and register the single-worker command from `deploy/cupbearer-service.json`.
-4. Register the Telegram webhook for `PUBLIC_BASE_URL/api/webhooks/telegram` with `TELEGRAM_WEBHOOK_SECRET`. Owner commands include forwarding files/URLs, `/replay invoice`, `/replay skill`, `/replay benign`, `/sync`, inline Approve/Discard, and reply-to-message Q&A.
+4. Register the Telegram webhook for `PUBLIC_BASE_URL/api/webhooks/telegram` with `TELEGRAM_WEBHOOK_SECRET`. Owner commands include forwarding files/URLs, `/replay clean`, `/replay invoice`, `/replay skill`, `/replay benign`, `/sync`, inline Approve/Discard, and reply-to-message Q&A.
 5. Verify the live deployment from Butler:
 
 ```bash

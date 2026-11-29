@@ -58,7 +58,13 @@ class LLMClient:
         return extract_json(text)
 
     async def verdict_brief(self, summary: dict) -> dict:
-        return await self.structured("verdict-brief", summary)
+        return await self.structured("verdict-brief", {
+            "instructions": (
+                "Summarize the forensic evidence in 1-2 concise sentences. "
+                'Return a JSON object with a single string field named "summary".'
+            ),
+            **summary,
+        })
 
     async def skill_intent(self, excerpt: str, filename: str) -> dict:
         data = await self.structured("skill-intent", {
@@ -72,7 +78,14 @@ class LLMClient:
         }
 
     async def answer_question(self, question: str, summary: dict) -> str:
-        data = await self.structured("owner-qa", {"question": question, "evidence": summary})
+        data = await self.structured("owner-qa", {
+            "instructions": (
+                "Answer the question using only the provided forensic evidence. "
+                'Return a JSON object with a single string field named "answer".'
+            ),
+            "question": question,
+            "evidence": summary,
+        })
         answer = data.get("answer")
         if not isinstance(answer, str) or not answer.strip():
             raise LLMError("LLM answer missing")

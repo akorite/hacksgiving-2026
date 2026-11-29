@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -12,6 +13,16 @@ from .connectors.telegram_client import TelegramClient
 from .fixtures import load_fixtures, resolve_fixture
 from .models import ArtifactKind, ArtifactSource, Inspection, InspectionStatus, VerdictType
 from .pipeline import InspectionPipeline
+
+_URL_RE = re.compile(r"https?://\S+")
+
+
+def _extract_url(text: str) -> str | None:
+    match = _URL_RE.search(text)
+    if not match:
+        return None
+    url = match.group(0).rstrip(".,);]>\"'")
+    return url if url not in {"http://", "https://"} else None
 
 
 class TelegramBot:
@@ -65,7 +76,7 @@ class TelegramBot:
             await self.client.send_message(
                 chat_id,
                 "Forward a PDF, script, SKILL.md, or public URL to inspect it in the Airlock.\n"
-                "Commands: /replay invoice, /replay skill, /replay script, /sync",
+                "Commands: /replay invoice, /replay clean, /replay skill, /replay script, /sync",
             )
             return
         if text == "/sync":
@@ -92,7 +103,13 @@ class TelegramBot:
             )
             await self.notify(inspection)
             return
-        if not doc and not text.startswith(("https://", "http://")):
+        url = None if doc else _extract_url(text)
+        if not doc and not url:
+            if text:
+                await self.client.send_message(
+                    chat_id,
+                    "Send a file, SKILL.md, or http(s) URL to inspect, or reply to a verdict message to ask questions. Try /start for commands.",
+                )
             return
         source_id = str(message.get("message_id", update_id))
         inspection = self.pipeline.store.find_source(ArtifactSource.TELEGRAM, source_id)
@@ -104,8 +121,8 @@ class TelegramBot:
                     filename = doc.get("file_name") or "artifact"
                     kind = kind_for_name(filename)
                     content = await self.client.download_file(doc["file_id"])
-                else:
-                    filename, kind, content = text, ArtifactKind.LINK, text.encode()
+                elif url:
+                    filename, kind, content = url, ArtifactKind.LINK, url.encode()
                 inspection = await self.pipeline.inspect_bytes(
                     content, filename, kind, ArtifactSource.TELEGRAM, source_id,
                 )
@@ -118,20 +135,28 @@ class TelegramBot:
         action, _, inspection_id = (callback.get("data") or "").partition(":")
         if action not in {"approve", "discard"} or not callback.get("id"):
             return
+        chat_id = self.settings.telegram_owner_chat_id
+        message = callback.get("message") or {}
+        message_id = message.get("message_id")
+        clear_markup = False
         try:
             if action == "approve":
                 approved = await self.pipeline.approve(inspection_id)
-                chat_id = self.settings.telegram_owner_chat_id
-                message = callback.get("message") or {}
-                await self._send_sanitized(approved, chat_id, message.get("message_id"))
+                await self._send_sanitized(approved, chat_id, message_id)
                 text = "Approved"
             else:
                 await self.pipeline.discard(inspection_id)
                 text = "Discarded"
+            clear_markup = True
         except KeyError:
             text = "Inspection not found"
         except ValueError as exc:
             text = str(exc)
+        if clear_markup and isinstance(message_id, int) and hasattr(self.client, "edit_message_reply_markup"):
+            try:
+                await self.client.edit_message_reply_markup(chat_id, message_id, {"inline_keyboard": []})
+            except httpx.HTTPError:
+                pass
         await self.client.answer_callback_query(callback["id"], text)
 
     def _caption(self, inspection: Inspection) -> str:
