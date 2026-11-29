@@ -22,7 +22,7 @@ HIDDEN_HTML_RE = re.compile(
 )
 HTML_COMMENT_RE = re.compile(r"<!--(.*?)-->", re.DOTALL)
 UNANALYZED_HTML_RE = re.compile(
-    r"<(?:script|[a-z0-9._-]+:[a-z0-9._-]+|iframe|frame|object|embed|applet|style|link|img|picture|source|video|audio|track|input|svg|canvas|math|template|details|dialog|noscript)\b"
+    r"<(?:script|[^\s/>]+:[^\s/>]+|iframe|frame|object|embed|applet|style|link|img|picture|source|video|audio|track|input|svg|canvas|math|template|details|dialog|noscript)\b"
     r"|[\/\s\"']hidden(?=[\s/>=])|[\/\s\"']on[a-z0-9_-]+\s*=|[\/\s\"']style\s*=|[\/\s\"'](?:src|background|poster)\s*=",
     re.IGNORECASE,
 )
@@ -211,7 +211,12 @@ def analyze_link(
                 analysis_body = html.unescape(body)
                 bundle.extracted.raw_text_excerpt = analysis_body[:4000]
                 bundle.hidden_text_hits = extract_hidden_html(analysis_body)
-                bundle.prompt_injection_hits = prompt_injection_hits(re.sub(r"<[^>]+>", " ", analysis_body))
+                text_with_word_boundaries = re.sub(r"<[^>]+>", " ", analysis_body)
+                text_with_joined_inline_words = re.sub(r"<[^>]+>", "", analysis_body)
+                bundle.prompt_injection_hits = sorted(set(
+                    prompt_injection_hits(text_with_word_boundaries)
+                    + prompt_injection_hits(text_with_joined_inline_words)
+                ))
                 if needs_partial_html_coverage(analysis_body) or response.headers.get("refresh"):
                     bundle.partial_coverage = True
                     bundle.events.append(ExecEvent(type="audit", name="active-html", detail={"coverage": "partial"}))
