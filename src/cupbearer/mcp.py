@@ -1,9 +1,5 @@
 from __future__ import annotations
 
-import warnings
-
-warnings.filterwarnings("ignore", message=r"The `fitz` API is deprecated.*")
-
 import argparse
 import asyncio
 import json
@@ -11,15 +7,13 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
 
-from .airlock.repo import pack_directory_to_zip
-from .cli import auth_headers, inspect_remote, load_input, validate_remote
-from .connectors.airlock_client import LocalAirlockClient
-from .models import ArtifactKind, ArtifactSource, Inspection, agent_verdict_response
-from .pipeline import InspectionPipeline
-from .store import Store
+if TYPE_CHECKING:
+    from .models import ArtifactKind, Inspection
+
 
 TOOLS = [
     {"name": "taste_file", "description": "Detonate a local file and return a scrubbed verdict", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "kind": {"type": "string"}}, "required": ["path"]}},
@@ -32,6 +26,10 @@ TOOLS = [
 
 class MCPState:
     def __init__(self, remote: str | None, unsafe: bool):
+        from .connectors.airlock_client import LocalAirlockClient
+        from .pipeline import InspectionPipeline
+        from .store import Store
+
         self.remote = remote
         self.unsafe = unsafe
         self.temp = tempfile.TemporaryDirectory(prefix="cupbearer-mcp-")
@@ -44,6 +42,9 @@ class MCPState:
         self.temp.cleanup()
 
     async def taste(self, content: bytes, filename: str, kind: ArtifactKind) -> Inspection:
+        from .cli import inspect_remote
+        from .models import ArtifactSource
+
         if self.remote:
             return await asyncio.to_thread(inspect_remote, self.remote, content, filename, kind)
         return await self.pipeline.inspect_bytes(content, filename, kind, ArtifactSource.MCP)
@@ -57,6 +58,10 @@ def result_payload(payload: dict, is_error: bool = False) -> dict:
 
 
 async def call_tool(state: MCPState, name: str, arguments: dict) -> dict:
+    from .airlock.repo import pack_directory_to_zip
+    from .cli import auth_headers, load_input
+    from .models import ArtifactKind, agent_verdict_response
+
     try:
         if name == "get_inspection":
             inspection_id = str(arguments.get("inspection_id") or "")
@@ -129,13 +134,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--remote", default=os.environ.get("CUPBEARER_URL"))
     parser.add_argument("--allow-unsafe-local-exec", action="store_true")
     args = parser.parse_args(argv)
+    protocol_fd = os.dup(1)
+    os.dup2(2, 1)
     try:
+        from .cli import validate_remote
+
         remote = validate_remote(args.remote)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
+        os.close(protocol_fd)
         return 2
-    protocol_fd = os.dup(1)
-    os.dup2(2, 1)
     state = MCPState(remote, args.allow_unsafe_local_exec)
     try:
         for line in sys.stdin:
