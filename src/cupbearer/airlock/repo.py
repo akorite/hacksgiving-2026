@@ -18,6 +18,7 @@ MAX_REPO_FILES = 200
 TEXT_MANIFESTS = {"skill.md", "readme.md", "package.json", "pyproject.toml", "setup.py", "install.sh"}
 SCRIPT_SUFFIXES = {".py", ".sh", ".bash"}
 HOOK_SUFFIXES = {".js", ".ps1"}
+OPAQUE_SUFFIXES = {".exe", ".dll", ".so", ".dylib", ".bin", ".com", ".msi"}
 
 
 def pack_directory_to_zip(dir_path: Path, max_bytes: int) -> bytes:
@@ -209,7 +210,8 @@ def analyze_repo(path: Path, outdir: Path, artifact: Artifact, timeout: int = 15
             repo_root=repo_root,
         )
         _merge_child(bundle, child, script.relative_to(repo_root).as_posix())
-    if len(scripts) > 3 or hooks or file_count == 0:
+    opaque = [p for p in files if p.suffix.lower() in OPAQUE_SUFFIXES]
+    if len(scripts) > 3 or hooks or opaque or file_count == 0:
         bundle.partial_coverage = True
     bundle.events.append(ExecEvent(
         type="file", name="repo-unpack",

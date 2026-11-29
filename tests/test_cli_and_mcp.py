@@ -114,7 +114,7 @@ def test_remote_forwarding_uses_bearer_no_redirects_and_downloads_pdf(tmp_path, 
     calls = []
     class Response:
         def __init__(self, payload=None, content=b""):
-            self.payload = payload; self.content = content
+            self.payload = payload; self.content = content; self.status_code = 200; self.is_redirect = False
         def raise_for_status(self): pass
         def json(self): return self.payload
     class Client:
@@ -124,9 +124,8 @@ def test_remote_forwarding_uses_bearer_no_redirects_and_downloads_pdf(tmp_path, 
         def post(self, url, params=None, content=None, headers=None):
             calls.append(("post", url, params, content, headers))
             return Response({
-                "id": "insp1",
-                "artifact": {"kind": "pdf", "source": "cli", "filename": params["filename"], "sha256": "a"*64, "size_bytes": len(content), "received_at": "2026-01-01T00:00:00Z"},
-                "status": "awaiting_owner", "chat": [], "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+                "inspection_id": "insp1", "artifact_kind": "pdf", "verdict": "VERIFIED", "safe_to_use": True,
+                "deterministic_reasons": [], "counts": {},
             })
         def get(self, url, headers=None):
             calls.append(("get", url, headers)); return Response(content=b"%PDF-1")
@@ -134,7 +133,7 @@ def test_remote_forwarding_uses_bearer_no_redirects_and_downloads_pdf(tmp_path, 
     monkeypatch.setenv("CUPBEARER_INSPECT_TOKEN", "scoped-token")
     inspection = cli.inspect_remote("https://butler.example", b"pdf", "x.pdf", cli.ArtifactKind.PDF)
     out = tmp_path / "sanitized.pdf"
-    cli.download_remote_sanitized("https://butler.example", inspection.id, out)
+    cli.download_remote_sanitized("https://butler.example", inspection.inspection_id, out)
     assert calls[0][1]["follow_redirects"] is False
     assert calls[1][4]["Authorization"] == "Bearer scoped-token"
     assert calls[1][2]["source"] == "cli"

@@ -193,6 +193,11 @@ def create_app(
     @app.get("/api/inspections/{inspection_id}/sanitized.pdf")
     def sanitized_pdf(inspection_id: str, request: Request):
         item = require_machine_inspection(request, inspection_id)
+        if (
+            is_scoped_inspect_token(request) and not is_owner(request)
+            and (not item.verdict or item.verdict.verdict.value != "VERIFIED")
+        ):
+            raise HTTPException(403, "sanitized pdf is released only for verified inspections")
         expected = pipeline.artifacts_dir / item.id / "sanitized.pdf"
         if not item.sanitized_pdf_path or Path(item.sanitized_pdf_path) != expected or not expected.is_file():
             raise HTTPException(404, "sanitized pdf not found")
@@ -237,7 +242,7 @@ def create_app(
                 raise HTTPException(400, "empty payload")
             content = bytes(chunks)
         item = await pipeline.inspect_bytes(content, clean_name, artifact_kind, artifact_source)
-        return item.model_dump(mode="json")
+        return agent_verdict_response(item).model_dump(mode="json")
 
     @app.post("/api/inspections/{inspection_id}/chat")
     async def chat(inspection_id: str, body: ChatIn, request: Request):

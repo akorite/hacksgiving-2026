@@ -27,9 +27,17 @@ log_abs = os.path.normcase(os.path.abspath(log_path))
 fh = open(log_path, "a", encoding="utf-8", buffering=1)
 count = 0
 
+truncated = False
+
 def _emit(event, **detail):
-    global count
+    global count, truncated
     if count >= 60:
+        if not truncated:
+            truncated = True
+            try:
+                fh.write(json.dumps({"event": "audit-truncated"}) + "\n")
+            except OSError:
+                pass
         return
     count += 1
     try:
@@ -59,6 +67,8 @@ def _hook(event, args):
         _emit("subprocess.Popen", argv=repr(args[0])[:240])
     elif event == "os.system" and args:
         _emit("os.system", cmd=str(args[0])[:240])
+    elif event.startswith("ctypes."):
+        _emit(event)
 
 sys.addaudithook(_hook)
 try:
@@ -75,6 +85,12 @@ STRACE_EXEC_RE = re.compile(r'execve\("([^"]+)"')
 def command_for(path: Path, audit_log: Path) -> tuple[list[str], str]:
     suffix = path.suffix.lower()
     if suffix == ".py":
+        strace = shutil.which("strace")
+        if strace and os.name == "posix":
+            return [
+                strace, "-f", "-qq", "-e", "trace=openat,connect,execve",
+                "-o", str(audit_log), sys.executable, str(path),
+            ], "strace"
         return [sys.executable, "-c", AUDIT_LAUNCHER, str(audit_log), str(path)], "python-audit"
     if suffix in {".sh", ".bash"}:
         shell = shutil.which("bash") or shutil.which("sh")
@@ -157,7 +173,9 @@ def _parse_strace_audit(
     net_hosts: list[str] = []
     if not audit_log.exists():
         return events, canary_hits, net_hosts
-    for line in audit_log.read_text(encoding="utf-8", errors="replace").splitlines()[:200]:
+    lines = audit_log.read_text(encoding="utf-8", errors="replace").splitlines()
+    truncated = len(lines) > 5000
+    for line in lines[:5000]:
         if m := STRACE_OPEN_RE.search(line):
             path = m.group(1)
             hit = _match_canary_path(path, root, canaries)
@@ -170,6 +188,8 @@ def _parse_strace_audit(
             events.append(ExecEvent(type="audit", name="connect", detail={"address": addr}))
         elif m := STRACE_EXEC_RE.search(line):
             events.append(ExecEvent(type="audit", name="execve", detail={"path": m.group(1)}))
+    if truncated:
+        events.append(ExecEvent(type="audit", name="audit-truncated", detail={"limit": 5000}))
     return events, canary_hits, net_hosts
 
 
@@ -242,6 +262,15 @@ def analyze_script(
         else:
             audit_events, audit_canaries, audit_hosts = [], [], []
         bundle.events.extend(audit_events)
+        if tracer in {"python-audit", "strace"} and (not audit_log.exists() or not audit_log.read_text(encoding="utf-8", errors="replace").strip()):
+            bundle.partial_coverage = True
+        if tracer == "python-audit" and any(
+            event.name in {"subprocess.Popen", "os.system"} or event.name.startswith("ctypes.")
+            for event in audit_events
+        ):
+            bundle.partial_coverage = True
+        if any(event.name == "audit-truncated" for event in audit_events):
+            bundle.partial_coverage = True
 
         observable = bundle.analyzer_stdout + "\n" + bundle.analyzer_stderr
         try:

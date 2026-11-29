@@ -89,17 +89,19 @@ def test_scoped_inspect_token_can_detonate_and_read_but_not_act(tmp_path):
         )
         assert created.status_code == 200
         item = created.json()
-        assert item["artifact"]["kind"] == "skill"
-        assert item["artifact"]["source"] == "mcp"
-        assert item["verdict"]["verdict"] == "MALICIOUS"
+        inspection_id = item["inspection_id"]
+        assert item["artifact_kind"] == "skill"
+        assert item["verdict"] == "MALICIOUS"
+        stored = pipe.store.get(inspection_id)
+        assert stored and stored.artifact.source.value == "mcp"
 
-        verdict = c.get(f"/api/inspections/{item['id']}/verdict", headers=inspect_headers(settings))
+        verdict = c.get(f"/api/inspections/{inspection_id}/verdict", headers=inspect_headers(settings))
         assert verdict.status_code == 200
         assert verdict.json()["verdict"] == "MALICIOUS"
-        assert c.get(f"/api/inspections/{item['id']}", headers=inspect_headers(settings)).status_code == 403
-        assert c.get(f"/api/inspections/{item['id']}/xray", headers=inspect_headers(settings)).status_code == 403
-        assert c.post(f"/api/inspections/{item['id']}/approve", headers=inspect_headers(settings)).status_code == 403
-        assert c.post(f"/api/inspections/{item['id']}/discard", headers=inspect_headers(settings)).status_code == 403
+        assert c.get(f"/api/inspections/{inspection_id}", headers=inspect_headers(settings)).status_code == 403
+        assert c.get(f"/api/inspections/{inspection_id}/xray", headers=inspect_headers(settings)).status_code == 403
+        assert c.post(f"/api/inspections/{inspection_id}/approve", headers=inspect_headers(settings)).status_code == 403
+        assert c.post(f"/api/inspections/{inspection_id}/discard", headers=inspect_headers(settings)).status_code == 403
         assert c.post("/api/airlock/recover", headers=inspect_headers(settings)).status_code == 403
     pipe.store.close()
 
@@ -275,7 +277,6 @@ def test_direct_file_upload_inspects_skill_and_script(tmp_path):
     )
     assert r.status_code == 200
     item = r.json()
-    assert item["artifact"]["kind"] == "skill"
-    assert item["artifact"]["source"] == "api"
-    assert item["verdict"]["verdict"] == "MALICIOUS"
-    assert item["bundle"]["canary_hits"]
+    assert item["artifact_kind"] == "skill"
+    assert item["verdict"] == "MALICIOUS"
+    assert item["counts"]["canaries"] > 0

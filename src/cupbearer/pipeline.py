@@ -103,9 +103,9 @@ class InspectionPipeline:
                             verdict.reasons.append("LLM intent review: " + verdict.llm_intent_reason)
                     brief = await self.llm.verdict_brief({
                         "extracted": bundle.extracted.model_dump(exclude={"raw_text_excerpt"}),
-                        "hidden_text_hits": bundle.hidden_text_hits[:5],
+                        "hidden_text_hit_count": len(bundle.hidden_text_hits),
                         "checkpoint_restore_ms": bundle.checkpoint_restore_ms,
-                        "signals": verdict.model_dump(exclude={"immune_memory_hits"}),
+                        "signals": verdict.model_dump(exclude={"immune_memory_hits", "evidence"}),
                     })
                     if isinstance(brief.get("summary"), str):
                         verdict.llm_summary = brief["summary"]
@@ -227,9 +227,9 @@ class InspectionPipeline:
                 try:
                     answer = await self.llm.answer_question(question, {
                         "extracted": inspection.bundle.extracted.model_dump(exclude={"raw_text_excerpt"}),
-                        "hidden_text_hits": inspection.bundle.hidden_text_hits[:5],
+                        "hidden_text_hit_count": len(inspection.bundle.hidden_text_hits),
                         "checkpoint_restore_ms": inspection.bundle.checkpoint_restore_ms,
-                        "verdict": inspection.verdict.model_dump(exclude={"immune_memory_hits"}) if inspection.verdict else {},
+                        "verdict": inspection.verdict.model_dump(exclude={"immune_memory_hits", "evidence"}) if inspection.verdict else {},
                     })
                 except LLMError:
                     answer = "LLM synthesis is degraded. Use the deterministic evidence shown in the X-Ray."

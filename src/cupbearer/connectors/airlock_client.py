@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-import shutil
 import sqlite3
 import tempfile
 import time
@@ -22,7 +21,6 @@ from .gateway import GatewayClient, read_limited
 
 DENY_ALL_POLICY = {"rules": [{"domain": "*", "action": "deny"}]}
 OUTPUT_SIZE_LIMIT = 50 * 1024 * 1024
-REMOTE_OUTPUT = "/tmp/cupbearer-output"
 
 
 class AirlockUnavailable(RuntimeError):
@@ -49,6 +47,13 @@ def evidence_paths(bundle: ForensicBundle):
             yield page, "png_path", f"page-{page.page}.png"
         if bundle.artifact.kind == ArtifactKind.PDF and bundle.sanitized_pdf_path:
             yield bundle, "sanitized_pdf_path", "sanitized.pdf"
+
+
+def validate_evidence_bytes(name: str, content: bytes) -> None:
+    if name.endswith(".png") and not content.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])):
+        raise ValueError("invalid Airlock image evidence")
+    if name == "sanitized.pdf" and not content.startswith(b"%PDF-"):
+        raise ValueError("invalid Airlock sanitized PDF evidence")
 
 
 @dataclass
@@ -107,7 +112,9 @@ class LocalAirlockClient:
             for model, field, name in evidence_paths(bundle):
                 output_dir.mkdir(parents=True, exist_ok=True)
                 target = output_dir / name
-                shutil.copyfile(staging / name, target)
+                content = (staging / name).read_bytes()
+                validate_evidence_bytes(name, content)
+                target.write_bytes(content)
                 setattr(model, field, str(target))
             return bundle
 
@@ -258,8 +265,9 @@ class SpritesAirlockClient:
             self._claim()
             bundle: ForensicBundle | None = None
             try:
+                remote_output = "/tmp/cupbearer-output-" + uuid4().hex
                 await self.set_network_policy()
-                argv = [self.executable, "--type", kind.value, "--output", REMOTE_OUTPUT,
+                argv = [self.executable, "--type", kind.value, "--output", remote_output,
                         "--timeout", str(self.timeout)]
                 if host:
                     await self.set_network_policy({"rules": [{"domain": host, "action": "allow"}]})
@@ -271,7 +279,7 @@ class SpritesAirlockClient:
                     await self.set_network_policy()
                 if result.exit_code not in {0, 1}:
                     raise RuntimeError(f"Airlock analyzer exited {result.exit_code}")
-                data = await self.read_file(f"{REMOTE_OUTPUT}/bundle.json", 1024 * 1024)
+                data = await self.read_file(f"{remote_output}/bundle.json", 1024 * 1024)
                 bundle = ForensicBundle.model_validate_json(data)
                 if bundle.artifact.kind != kind or (result.exit_code and not bundle.error):
                     raise ValueError("invalid Airlock result")
@@ -281,9 +289,10 @@ class SpritesAirlockClient:
                 bundle.incarnation = self._last_incarnation
                 output_dir = output_dir or Path("data/artifacts") / uuid4().hex
                 for model, field, name in evidence_paths(bundle):
-                    content = await self.read_file(f"{REMOTE_OUTPUT}/{name}", OUTPUT_SIZE_LIMIT)
+                    content = await self.read_file(f"{remote_output}/{name}", OUTPUT_SIZE_LIMIT)
                     output_dir.mkdir(parents=True, exist_ok=True)
                     target = output_dir / name
+                    validate_evidence_bytes(name, content)
                     target.write_bytes(content)
                     setattr(model, field, str(target))
                 return bundle

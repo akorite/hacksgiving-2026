@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import httpx
 
 if TYPE_CHECKING:
-    from .models import ArtifactKind, Inspection
+    from .models import ArtifactKind
 
 
 TOOLS = [
@@ -41,13 +41,14 @@ class MCPState:
         self.store.close()
         self.temp.cleanup()
 
-    async def taste(self, content: bytes, filename: str, kind: ArtifactKind) -> Inspection:
+    async def taste(self, content: bytes, filename: str, kind: ArtifactKind):
         from .cli import inspect_remote
-        from .models import ArtifactSource
+        from .models import ArtifactSource, agent_verdict_response
 
         if self.remote:
             return await asyncio.to_thread(inspect_remote, self.remote, content, filename, kind)
-        return await self.pipeline.inspect_bytes(content, filename, kind, ArtifactSource.MCP)
+        inspection = await self.pipeline.inspect_bytes(content, filename, kind, ArtifactSource.MCP)
+        return agent_verdict_response(inspection)
 
 
 def result_payload(payload: dict, is_error: bool = False) -> dict:
@@ -69,7 +70,8 @@ async def call_tool(state: MCPState, name: str, arguments: dict) -> dict:
                 def fetch():
                     with httpx.Client(follow_redirects=False, timeout=30) as client:
                         r = client.get(f"{state.remote}/api/inspections/{inspection_id}/verdict", headers=auth_headers())
-                        r.raise_for_status()
+                        if r.is_redirect or r.status_code != 200:
+                            raise ValueError(f"remote verdict lookup failed with HTTP {r.status_code}")
                         return r.json()
                 return result_payload(await asyncio.to_thread(fetch))
             inspection = state.store.get(inspection_id)
@@ -92,20 +94,31 @@ async def call_tool(state: MCPState, name: str, arguments: dict) -> dict:
             content, filename, kind = load_input(target, forced)
         if kind in {ArtifactKind.SCRIPT, ArtifactKind.SKILL, ArtifactKind.REPO, ArtifactKind.LINK} and not state.remote and not state.unsafe:
             raise PermissionError("local dynamic detonation requires --allow-unsafe-local-exec or --remote")
-        inspection = await state.taste(content, filename, kind)
+        response = await state.taste(content, filename, kind)
         sanitized_path = None
-        if state.remote and inspection.verdict and inspection.verdict.verdict.value == "VERIFIED" and kind == ArtifactKind.PDF:
-            cache = state.work / f"{inspection.id}-sanitized.pdf"
+        if state.remote and response.verdict.value == "VERIFIED" and kind == ArtifactKind.PDF:
+            cache = state.work / f"{response.inspection_id}-sanitized.pdf"
             def download():
                 with httpx.Client(follow_redirects=False, timeout=30) as client:
-                    r = client.get(f"{state.remote}/api/inspections/{inspection.id}/sanitized.pdf", headers=auth_headers())
-                    r.raise_for_status()
+                    r = client.get(f"{state.remote}/api/inspections/{response.inspection_id}/sanitized.pdf", headers=auth_headers())
+                    if r.is_redirect or r.status_code != 200 or not r.content.startswith(b"%PDF-"):
+                        raise ValueError(f"remote sanitized download failed with HTTP {r.status_code}")
                     cache.write_bytes(r.content)
             await asyncio.to_thread(download)
             sanitized_path = str(cache)
-        return result_payload(agent_verdict_response(inspection, sanitized_path).model_dump(mode="json", exclude_none=True))
+        if sanitized_path:
+            response = response.model_copy(update={"sanitized_pdf_path": sanitized_path})
+        return result_payload(response.model_dump(mode="json", exclude_none=True))
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, httpx.HTTPError) as exc:
-        return result_payload({"error": str(exc), "safe_to_use": False}, is_error=True)
+        if isinstance(exc, PermissionError):
+            error = "local dynamic detonation requires --allow-unsafe-local-exec or --remote"
+        elif isinstance(exc, httpx.HTTPError):
+            error = "remote Butler transport failed"
+        elif isinstance(exc, ValueError):
+            error = "invalid or unsupported input"
+        else:
+            error = "detonation failed closed"
+        return result_payload({"error": error, "safe_to_use": False}, is_error=True)
 
 
 def handle_request(state: MCPState, request: dict) -> dict | None:

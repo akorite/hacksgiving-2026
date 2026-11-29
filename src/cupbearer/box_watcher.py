@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 
 import httpx
 
+from .airlock.cli import detect_kind
 from .models import ArtifactKind, ArtifactSource, Inspection
 from .pipeline import InspectionPipeline
 
@@ -14,11 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 def kind_for_name(name: str) -> ArtifactKind:
-    lower = name.lower()
-    if lower.endswith((".zip", ".tar", ".tar.gz", ".tgz")): return ArtifactKind.REPO
-    if lower.endswith(".pdf"): return ArtifactKind.PDF
-    if lower.endswith((".py", ".sh", ".ps1", ".js")): return ArtifactKind.SCRIPT
-    return ArtifactKind.SKILL
+    return detect_kind(name)
 
 
 class BoxWatcher:

@@ -64,13 +64,13 @@ def deterministic_verdict(
         else:
             suspicious = True
         reasons.append("matched prior discarded attack in Pinecone immune-memory")
-        evidence.extend(immune[:3])
+        evidence.extend(f"immune-memory-hit-{index}" for index in range(1, min(len(immune), 3) + 1))
     if bundle.timed_out:
         suspicious = True
         reasons.append("payload did not finish within the detonation timeout")
     if bundle.error:
         suspicious = True
-        reasons.append("analysis was incomplete: " + bundle.error)
+        reasons.append("analysis was incomplete")
 
     fields = bundle.extracted
     invoice_markers = (

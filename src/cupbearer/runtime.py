@@ -27,6 +27,12 @@ def unsafe_deployment_settings(settings: Settings) -> list[str]:
         bad.append("TELEGRAM_WEBHOOK_SECRET")
     if not settings.telegram_owner_chat_id or settings.telegram_owner_chat_id < 1:
         bad.append("TELEGRAM_OWNER_CHAT_ID")
+    if (
+        not settings.inspect_access_token
+        or len(settings.inspect_access_token.strip()) < 16
+        or settings.inspect_access_token == settings.desk_access_token
+    ):
+        bad.append("CUPBEARER_INSPECT_TOKEN")
     try:
         public_url = urlsplit(settings.public_base_url)
         if (public_url.scheme != "https" or not public_url.hostname or public_url.username
@@ -34,6 +40,12 @@ def unsafe_deployment_settings(settings: Settings) -> list[str]:
             bad.append("PUBLIC_BASE_URL")
     except ValueError:
         bad.append("PUBLIC_BASE_URL")
+    try:
+        gateway_url = urlsplit(settings.sprites_gateway_base)
+        if gateway_url.scheme != "https" or not gateway_url.hostname or gateway_url.username or gateway_url.password:
+            bad.append("SPRITES_GATEWAY_BASE")
+    except ValueError:
+        bad.append("SPRITES_GATEWAY_BASE")
     return bad
 
 

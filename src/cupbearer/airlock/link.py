@@ -100,12 +100,24 @@ def analyze_link(
                         current = str(httpx.URL(current).join(response.headers["location"]))
                         continue
                     content = bytearray()
-                    if "text" in ctype or "html" in ctype:
+                    ctype_normalized = ctype.split(";", 1)[0].strip().lower()
+                    textual = ctype_normalized.startswith("text/") or ctype_normalized in {"application/xhtml+xml", "application/xml", "text/xml"} or "html" in ctype_normalized
+                    if textual:
                         for chunk in response.iter_bytes(chunk_size=8192):
-                            content.extend(chunk[:200000 - len(content)])
-                            if len(content) == 200000:
+                            remaining = 200001 - len(content)
+                            if remaining <= 0:
                                 break
+                            content.extend(chunk[:remaining])
+                            if len(content) >= 200001:
+                                break
+                    else:
+                        bundle.partial_coverage = True
+                    if len(content) > 200000:
+                        bundle.partial_coverage = True
+                        del content[200000:]
                     body = content.decode(response.encoding or "utf-8", errors="replace")
+                if response.status_code < 200 or response.status_code >= 400:
+                    bundle.error = f"http-status-{response.status_code}"
                 bundle.events.append(ExecEvent(type="network", name="link-capture", detail={"status": response.status_code, "chain": chain, "content_type": ctype}))
                 bundle.extracted.raw_text_excerpt = body[:4000]
                 bundle.hidden_text_hits = extract_hidden_html(body)
@@ -119,7 +131,7 @@ def analyze_link(
                 break
             else:
                 bundle.error = "redirect-limit-exceeded"
-    except (httpx.HTTPError, httpx.InvalidURL, OSError, ValueError, LookupError) as exc:
-        bundle.error = f"link-analysis-failed: {exc}"
+    except (httpx.HTTPError, httpx.InvalidURL, OSError, ValueError, LookupError):
+        bundle.error = "link-analysis-failed"
     (outdir / "redirect-chain.txt").write_text("\n".join(chain), encoding="utf-8")
     return bundle

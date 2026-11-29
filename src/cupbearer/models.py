@@ -188,6 +188,7 @@ class DetonationReceipt(BaseModel):
 
 class AgentVerdictResponse(BaseModel):
     inspection_id: str
+    artifact_kind: ArtifactKind
     verdict: VerdictType
     safe_to_use: bool
     incarnation: int | None = None
@@ -228,6 +229,7 @@ def agent_verdict_response(inspection: Inspection, sanitized_pdf_path: str | Non
     safe = verdict.verdict == VerdictType.VERIFIED
     return AgentVerdictResponse(
         inspection_id=inspection.id,
+        artifact_kind=inspection.artifact.kind,
         verdict=verdict.verdict,
         safe_to_use=safe,
         incarnation=bundle.incarnation if bundle else None,

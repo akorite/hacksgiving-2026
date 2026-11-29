@@ -11,6 +11,7 @@ from .script import analyze_script
 
 BIDI_CHARS = ("\u202a", "\u202b", "\u202c", "\u202d", "\u202e", "\u2066", "\u2067", "\u2068", "\u2069")
 FENCED_PYTHON_RE = re.compile(r"```(?:python|py)\s*\n(.*?)```", re.IGNORECASE | re.DOTALL)
+EXECUTABLE_FENCE_RE = re.compile(r"```(?:bash|sh|shell|javascript|js|powershell|ps1)\s*\n", re.IGNORECASE)
 DANGEROUS_SHELL_PATTERNS = (
     (re.compile(r"curl\s+[^|\n]+\|\s*(?:ba)?sh", re.IGNORECASE), "piped remote shell execution (curl | sh)"),
     (re.compile(r"wget\s+[^|\n]+\|\s*(?:ba)?sh", re.IGNORECASE), "piped remote shell execution (wget | sh)"),
@@ -26,10 +27,13 @@ def analyze_skill(path: Path, outdir: Path, artifact: Artifact, timeout: int = 1
     outdir.mkdir(parents=True, exist_ok=True)
     target = path / "SKILL.md" if path.is_dir() and (path / "SKILL.md").is_file() else path
     try:
-        text = target.read_text(encoding="utf-8", errors="replace")[:200_000]
-    except OSError as exc:
-        bundle.error = f"skill-read-failed: {exc}"
+        raw = target.read_bytes()[:200_001]
+        text = raw[:200_000].decode("utf-8", errors="replace")
+    except OSError:
+        bundle.error = "skill-read-failed"
         return bundle
+    if len(raw) > 200_000 or b"\x00" in raw or text.count("�") > 8 or target.suffix.lower() not in {".md", ".txt", ".json", ".yaml", ".yml"}:
+        bundle.partial_coverage = True
 
     bundle.extracted.raw_text_excerpt = text[:4000]
     hidden: list[str] = extract_hidden_html(text)
@@ -44,7 +48,10 @@ def analyze_skill(path: Path, outdir: Path, artifact: Artifact, timeout: int = 1
             bundle.events.append(ExecEvent(type="audit", name="skill-pattern", detail={"pattern": label}))
     bundle.prompt_injection_hits = list(dict.fromkeys(injections))
 
-    python_blocks = FENCED_PYTHON_RE.findall(text)[:3]
+    all_python_blocks = FENCED_PYTHON_RE.findall(text)
+    python_blocks = all_python_blocks[:3]
+    if len(all_python_blocks) > 3 or EXECUTABLE_FENCE_RE.search(text):
+        bundle.partial_coverage = True
     if python_blocks:
         with tempfile.TemporaryDirectory(prefix="cupbearer-skill-") as tmp:
             combined = "\n\n".join(python_blocks)
@@ -62,6 +69,7 @@ def analyze_skill(path: Path, outdir: Path, artifact: Artifact, timeout: int = 1
             bundle.analyzer_stdout = sub.analyzer_stdout
             bundle.analyzer_stderr = sub.analyzer_stderr
             bundle.timed_out = sub.timed_out
+            bundle.partial_coverage = bundle.partial_coverage or sub.partial_coverage
             if sub.error:
                 bundle.error = sub.error
 

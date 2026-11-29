@@ -105,6 +105,10 @@ async def test_sprites_airlock_persists_rollback_failure_and_copies_pdf_evidence
                     "rendered_pages": [{"page": 1, "png_path": "/tmp/out/page-1.png", "width": 1, "height": 1}],
                     "sanitized_pdf_path": "/tmp/out/sanitized.pdf",
                 })
+            if name.endswith(".png"):
+                return httpx.Response(200, content=bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"fake")
+            if name == "sanitized.pdf":
+                return httpx.Response(200, content=b"%PDF-fake")
             return httpx.Response(200, content=name.encode())
         return httpx.Response(404)
 
@@ -132,8 +136,8 @@ async def test_sprites_airlock_persists_rollback_failure_and_copies_pdf_evidence
     bundle = await client.detonate(b"test", ArtifactKind.PDF, "invoice.pdf", output_dir=output)
     assert bundle.rendered_pages[0].png_path == str(output / "page-1.png")
     assert bundle.sanitized_pdf_path == str(output / "sanitized.pdf")
-    assert (output / "page-1.png").read_bytes() == b"page-1.png"
-    assert (output / "sanitized.pdf").read_bytes() == b"sanitized.pdf"
+    assert (output / "page-1.png").read_bytes().startswith(bytes([137, 80, 78, 71]))
+    assert (output / "sanitized.pdf").read_bytes().startswith(b"%PDF-")
     assert not store.airlock_is_dirty()
     await connector.aclose()
     store.close()

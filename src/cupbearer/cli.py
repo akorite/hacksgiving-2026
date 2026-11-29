@@ -20,7 +20,13 @@ from .fixtures import (
     clean_invoice_baseline,
     resolve_fixture,
 )
-from .models import ArtifactKind, ArtifactSource, Inspection, agent_verdict_response
+from .models import (
+    AgentVerdictResponse,
+    ArtifactKind,
+    ArtifactSource,
+    Inspection,
+    agent_verdict_response,
+)
 from .pipeline import InspectionPipeline
 from .store import Store
 
@@ -68,7 +74,7 @@ async def inspect_local(content: bytes, filename: str, kind: ArtifactKind, work:
         store.close()
 
 
-def inspect_remote(remote: str, content: bytes, filename: str, kind: ArtifactKind) -> Inspection:
+def inspect_remote(remote: str, content: bytes, filename: str, kind: ArtifactKind) -> AgentVerdictResponse:
     with httpx.Client(follow_redirects=False, timeout=60) as client:
         response = client.post(
             remote + "/api/inspect",
@@ -76,8 +82,9 @@ def inspect_remote(remote: str, content: bytes, filename: str, kind: ArtifactKin
             content=content,
             headers=auth_headers(),
         )
-        response.raise_for_status()
-        return Inspection.model_validate(response.json())
+        if response.is_redirect or response.status_code != 200:
+            raise ValueError(f"remote inspection failed with HTTP {response.status_code}")
+        return AgentVerdictResponse.model_validate(response.json())
 
 
 def download_remote_sanitized(remote: str, inspection_id: str, output: Path) -> None:
@@ -86,7 +93,8 @@ def download_remote_sanitized(remote: str, inspection_id: str, output: Path) -> 
             f"{remote}/api/inspections/{inspection_id}/sanitized.pdf",
             headers=auth_headers(),
         )
-        response.raise_for_status()
+        if response.is_redirect or response.status_code != 200 or not response.content.startswith(b"%PDF-"):
+            raise ValueError(f"remote sanitized download failed with HTTP {response.status_code}")
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(response.content)
 
@@ -102,11 +110,11 @@ def taste(args: argparse.Namespace) -> int:
             )
             return 3
         with tempfile.TemporaryDirectory(prefix="cupbearer-taste-") as tmp:
-            if remote:
-                inspection = inspect_remote(remote, content, filename, kind)
-            else:
-                inspection = asyncio.run(inspect_local(content, filename, kind, Path(tmp)))
-            response = agent_verdict_response(inspection)
+            inspection = None if remote else asyncio.run(inspect_local(content, filename, kind, Path(tmp)))
+            response = (
+                inspect_remote(remote, content, filename, kind)
+                if remote else agent_verdict_response(inspection)
+            )
             if args.json:
                 print(response.model_dump_json(exclude_none=True))
             if not response.safe_to_use:
@@ -118,11 +126,11 @@ def taste(args: argparse.Namespace) -> int:
                 return 2 if response.verdict.value == "MALICIOUS" else 3
             if args.out:
                 out = Path(args.out)
-                if inspection.artifact.kind == ArtifactKind.PDF:
+                if kind == ArtifactKind.PDF:
                     if remote:
-                        download_remote_sanitized(remote, inspection.id, out)
+                        download_remote_sanitized(remote, response.inspection_id, out)
                     else:
-                        if not inspection.sanitized_pdf_path:
+                        if not inspection or not inspection.sanitized_pdf_path:
                             print("Autopsy: verified PDF lacked a sanitized artifact.", file=sys.stderr)
                             return 3
                         out.parent.mkdir(parents=True, exist_ok=True)

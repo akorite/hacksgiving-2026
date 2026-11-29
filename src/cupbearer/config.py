@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIB = 1024 * 1024
@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     llm_model: str = "gemini-3.5-flash-lite"
     public_base_url: str = "http://localhost:8000"
     desk_access_token: str = "dev-desk-token"
-    inspect_access_token: str | None = None
+    inspect_access_token: str | None = Field(default=None, validation_alias=AliasChoices("CUPBEARER_INSPECT_TOKEN", "INSPECT_ACCESS_TOKEN"))
     sqlite_path: Path = Path("data/cupbearer.db")
     artifacts_dir: Path = Path("data/artifacts")
     max_artifact_bytes: int = Field(default=16 * MIB, le=16 * MIB)
