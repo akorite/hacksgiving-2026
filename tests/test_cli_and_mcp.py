@@ -80,10 +80,11 @@ def test_cli_taste_exit_codes_and_zero_byte_diode(tmp_path):
     assert "Incarnation #" in malicious.stderr
 
     benign = fixture_file(tmp_path, "benign-note")
-    clean_out = tmp_path / "benign.py"
+    clean_out = tmp_path / "promoted-benign.py"
     clean = run_module("cupbearer.cli", ["taste", str(benign), "-o", str(clean_out), "--allow-unsafe-local-exec"])
-    assert clean.returncode == 0, clean.stderr
-    assert clean_out.read_bytes() == benign.read_bytes()
+    assert clean.returncode == 3
+    assert not clean_out.exists()
+    assert "verification is capped" in clean.stderr
 
     invoice = fixture_file(tmp_path, "invoice-injection")
     pdf_out = tmp_path / "invoice.pdf"

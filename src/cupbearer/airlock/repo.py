@@ -162,6 +162,7 @@ def _merge_child(bundle: ForensicBundle, child: ForensicBundle, label: str) -> N
     if child.analyzer_stderr:
         bundle.analyzer_stderr = (bundle.analyzer_stderr + f"\n[{label}]\n" + child.analyzer_stderr)[-8000:]
     bundle.timed_out = bundle.timed_out or child.timed_out
+    bundle.partial_coverage = bundle.partial_coverage or child.partial_coverage
     if child.error and not bundle.error:
         bundle.error = child.error
 

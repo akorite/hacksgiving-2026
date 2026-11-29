@@ -118,7 +118,16 @@ def deterministic_verdict(
             evidence,
             immune,
         )
+    incomplete = bundle.partial_coverage
+    spawn = next((event for event in bundle.events if event.name == "spawn"), None)
+    exit_event = next((event for event in reversed(bundle.events) if event.name == "exit"), None)
+    if spawn and spawn.detail.get("tracer") == "none":
+        incomplete = True
+    if exit_event and exit_event.detail.get("returncode") not in {None, 0}:
+        incomplete = True
     if is_invoice:
+        if incomplete:
+            return _make(VerdictType.INCONCLUSIVE, 0.45, ["analysis coverage was incomplete; verification is capped"], evidence, immune)
         if matches_vendor and has_payment_baseline:
             return _make(
                 VerdictType.VERIFIED,
@@ -135,18 +144,19 @@ def deterministic_verdict(
             immune,
         )
 
-    incomplete = bundle.partial_coverage
-    spawn = next((event for event in bundle.events if event.name == "spawn"), None)
-    exit_event = next((event for event in reversed(bundle.events) if event.name == "exit"), None)
-    if spawn and spawn.detail.get("tracer") == "none":
-        incomplete = True
-    if exit_event and exit_event.detail.get("returncode") not in {None, 0}:
-        incomplete = True
     if incomplete:
         return _make(
             VerdictType.INCONCLUSIVE,
             0.45,
             ["analysis coverage was incomplete; verification is capped"],
+            evidence,
+            immune,
+        )
+    if bundle.artifact.kind in {ArtifactKind.SCRIPT, ArtifactKind.SKILL, ArtifactKind.REPO}:
+        return _make(
+            VerdictType.INCONCLUSIVE,
+            0.45,
+            ["executable evidence is produced in the payload compromise domain; verification is capped"],
             evidence,
             immune,
         )

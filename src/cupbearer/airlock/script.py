@@ -67,7 +67,7 @@ def _hook(event, args):
         _emit("subprocess.Popen", argv=repr(args[0])[:240])
     elif event == "os.system" and args:
         _emit("os.system", cmd=str(args[0])[:240])
-    elif event.startswith("ctypes."):
+    elif event.startswith(("ctypes.", "os.exec", "os.posix_spawn", "os.spawn", "os.fork")):
         _emit(event)
 
 sys.addaudithook(_hook)
@@ -265,7 +265,7 @@ def analyze_script(
         if tracer in {"python-audit", "strace"} and (not audit_log.exists() or not audit_log.read_text(encoding="utf-8", errors="replace").strip()):
             bundle.partial_coverage = True
         if tracer == "python-audit" and any(
-            event.name in {"subprocess.Popen", "os.system"} or event.name.startswith("ctypes.")
+            event.name in {"subprocess.Popen", "os.system"} or event.name.startswith(("ctypes.", "os.exec", "os.posix_spawn", "os.spawn", "os.fork"))
             for event in audit_events
         ):
             bundle.partial_coverage = True
