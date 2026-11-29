@@ -18,10 +18,10 @@ from .store import Store
 
 def unsafe_deployment_settings(settings: Settings) -> list[str]:
     bad = []
-    if not settings.desk_access_token.strip() or settings.desk_access_token == "dev-desk-token":
+    if len(settings.desk_access_token.strip()) < 16 or settings.desk_access_token == "dev-desk-token":
         bad.append("DESK_ACCESS_TOKEN")
     if (
-        not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", settings.telegram_webhook_secret)
+        not re.fullmatch(r"[A-Za-z0-9_-]{16,256}", settings.telegram_webhook_secret)
         or settings.telegram_webhook_secret == "dev-secret"
     ):
         bad.append("TELEGRAM_WEBHOOK_SECRET")

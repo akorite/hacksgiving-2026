@@ -72,7 +72,8 @@ async def call_tool(state: MCPState, name: str, arguments: dict) -> dict:
                         r = client.get(f"{state.remote}/api/inspections/{inspection_id}/verdict", headers=auth_headers())
                         if r.is_redirect or r.status_code != 200:
                             raise ValueError(f"remote verdict lookup failed with HTTP {r.status_code}")
-                        return r.json()
+                        from .models import AgentVerdictResponse
+                        return AgentVerdictResponse.model_validate(r.json()).model_dump(mode="json", exclude_none=True)
                 return result_payload(await asyncio.to_thread(fetch))
             inspection = state.store.get(inspection_id)
             if not inspection:

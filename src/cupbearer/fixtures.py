@@ -156,8 +156,8 @@ def load_fixtures(root: Path = FIXTURES_DIR) -> list[ReplayFixture]:
             title="Benign local script",
             kind=ArtifactKind.SCRIPT,
             path=str(root / "benign.py"),
-            expected_verdict="VERIFIED",
-            notes="Harmless script that prints a greeting without touching canaries or network.",
+            expected_verdict="INCONCLUSIVE",
+            notes="Harmless script whose verification is capped because executable evidence is not externally supervised.",
         ),
         ReplayFixture(
             id="clean-invoice",

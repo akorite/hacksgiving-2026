@@ -50,13 +50,13 @@ uv run --locked --extra dev pytest
 
 ## `cupbearer taste`
 
-`taste` is a data diode: bytes are written to `-o` only for `VERIFIED` artifacts.
+`taste` is a data diode: bytes are written to `-o` only for `VERIFIED` artifacts. Executable scripts, skills, and repository archives are deliberately capped at `INCONCLUSIVE` rather than auto-verified, because their execution evidence is produced inside the same compromise domain as the payload; they can still be marked `MALICIOUS` or `SUSPICIOUS`, but `-o` never promotes their original bytes.
 
 ```bash
 # Remote Butler path (recommended for scripts, skills, repos, and links)
 export CUPBEARER_URL=https://butler.example
 export CUPBEARER_INSPECT_TOKEN=scoped-inspect-token
-cupbearer taste ./SKILL.md -o ./safe-SKILL.md
+cupbearer taste ./SKILL.md
 
 # Explicit local dynamic execution opt-in
 cupbearer taste ./SKILL.md --allow-unsafe-local-exec
@@ -116,7 +116,7 @@ Exposed tools are deliberately read-only and primitive: `taste_file`, `taste_url
 
 - **Two-Sprite double-blind Airlock:** Butler owns connectors and state; untrusted payloads execute only on the separate connector-free Airlock Sprite.
 - **NVMe checkpoint rollback:** every remote detonation restores the verified baseline checkpoint and records `checkpoint_restore_ms` plus a durable incarnation counter.
-- **Network egress control:** scripts, skills, repos, and PDFs run with wildcard-deny egress. Links allowlist only the SSRF-validated target host and reject cross-host redirects.
+- **Network egress control:** scripts, skills, repos, and PDFs run with wildcard-deny egress. Links allowlist only the SSRF-validated target host, pin the validated public DNS answers for Python and headless-browser connections, reject cross-host redirects, and cap active JavaScript or dynamic navigation as incomplete coverage.
 - **Raster PDF sanitization:** verified PDFs are re-rendered as image-only pages. Detonation receipt metadata is embedded in PDF Info fields without adding extractable page text.
 - **Immutable provenance:** `receipt.json` records input/raster/sanitized SHA-256 digests, egress policy, checkpoint ID, restore milliseconds, incarnation, and integer evidence counts.
 - **Pinecone memory:** `trust-baseline` detects vendor bank-detail drift; `immune-memory` stores canary-nonce-stripped attack patterns and recognizes repeat strains.

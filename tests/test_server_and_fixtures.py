@@ -31,7 +31,7 @@ def production_settings(tmp_path):
     return Settings(
         desk_access_token="test-owner-access", inspect_access_token="test-inspect-access",
         public_base_url="https://butler.example",
-        telegram_owner_chat_id=7, telegram_webhook_secret="test-webhook",
+        telegram_owner_chat_id=7, telegram_webhook_secret="test-webhook-secret",
         telegram_connection_id="telegram-methods", telegram_file_connection_id="telegram-files",
         airlock_baseline_checkpoint_id="baseline", box_inbox_folder_id="1",
         box_hold_folder_id="2", box_verified_folder_id="3",

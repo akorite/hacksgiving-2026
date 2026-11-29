@@ -97,7 +97,7 @@ class InspectionPipeline:
                         )
                         if intent.get("suspicious"):
                             verdict.llm_intent_reason = str(intent.get("reason") or "semantic intent review flagged the artifact")
-                            if verdict.verdict == VerdictType.VERIFIED:
+                            if verdict.verdict in {VerdictType.VERIFIED, VerdictType.INCONCLUSIVE}:
                                 verdict.verdict = VerdictType.SUSPICIOUS
                                 verdict.confidence = 0.72
                             verdict.reasons.append("LLM intent review: " + verdict.llm_intent_reason)
@@ -337,6 +337,8 @@ class InspectionPipeline:
         if not self.pinecone or not inspection.bundle or not inspection.verdict:
             return
         if inspection.verdict.verdict not in {VerdictType.VERIFIED, VerdictType.INCONCLUSIVE}:
+            return
+        if inspection.artifact.kind != ArtifactKind.PDF or inspection.bundle.partial_coverage:
             return
         fields = inspection.bundle.extracted
         domain = payment_domain(fields.payment_url)
